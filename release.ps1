@@ -132,6 +132,11 @@ try {
     $updatedVersionContent = $originalVersionContent -replace `
         '(?m)^APP_VERSION = "[^"]+"\r?$',
         "APP_VERSION = `"$appVersion`""
+    $updatedVersionContent = [regex]::Replace(
+        $updatedVersionContent,
+        "\r\n|\r|\n",
+        "`r`n"
+    )
     $badgePattern = '(?m)^\[!\[Latest Release\]\(https://img\.shields\.io/badge/Latest%20Release-v\d+\.\d+\.\d+\.\d+-blue\)\]\(https://github\.com/BjoernBruecher/Win11-SW-Manager/releases/latest\)\r?$'
     if ([regex]::Matches($originalReadmeContent, $badgePattern).Count -ne 1) {
         throw "Could not find exactly one static release badge in $readmeFile."
