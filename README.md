@@ -1,6 +1,6 @@
 # Win11-SW-Manager
 
-[![Latest Release](https://img.shields.io/badge/Latest%20Release-v0.9.13.20-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)
+[![Latest Release](https://img.shields.io/badge/Latest%20Release-v0.9.13.22-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)
 
 A small Windows utility for overview and management of installed programs on Windows 11.
 
