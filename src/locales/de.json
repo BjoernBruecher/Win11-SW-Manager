@@ -57,8 +57,6 @@
   "invalid_programs": "Ungültige Programmeinträge",
   "selection_warning_title": "Hinweis",
   "selection_warning": "Bitte Programme auswählen.",
-  "confirm_title": "Deinstallation bestätigen",
-  "confirm_message": "Folgende Programme werden zur Deinstallation vorgemerkt:\n\n{names}\n\nFortfahren?",
   "progress_title": "Deinstallationsfortschritt",
   "progress_close": "Schließen",
   "progress_status": "{successful} von {total} erfolgreich deinstalliert; {remaining} verbleibend ({processed} von {total} bearbeitet)",

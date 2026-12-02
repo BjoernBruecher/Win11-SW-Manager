@@ -57,8 +57,6 @@
   "invalid_programs": "Invalid program entries",
   "selection_warning_title": "Notice",
   "selection_warning": "Please select programs.",
-  "confirm_title": "Confirm uninstall",
-  "confirm_message": "The following programs are marked for uninstall:\n\n{names}\n\nContinue?",
   "progress_title": "Uninstall progress",
   "progress_close": "Close",
   "progress_status": "{successful} of {total} successfully uninstalled; {remaining} remaining ({processed} of {total} processed)",

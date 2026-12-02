@@ -581,34 +581,24 @@ class SoftwareManagerView:
             style="Horizontal.TProgressbar"
         )
         download_progress_frame = tk.Frame(
-            footer,
-            background="#121d31",
-            height=18,
-            highlightthickness=0
+            footer, background="#121d31", height=18, highlightthickness=0
         )
         download_progress_frame.pack_propagate(False)
         download_progress = ttk.Progressbar(
-            download_progress_frame,
-            mode="indeterminate",
+            download_progress_frame, mode="indeterminate",
             style="Horizontal.TProgressbar"
         )
         download_progress.pack(fill="both", expand=True)
         download_progress_label = tk.Label(
-            download_progress_frame,
-            text="",
-            background="#0e192c",
-            foreground="#f1f5ff",
-            font=("Segoe UI", 8, "bold"),
-            borderwidth=0,
-            padx=3
+            download_progress_frame, text="", background="#0e192c",
+            foreground="#f1f5ff", font=("Segoe UI", 8, "bold"),
+            borderwidth=0, padx=3
         )
-        download_progress_label.place(
-            relx=0.5, rely=0.5, anchor="center"
-        )
+        download_progress_label.place(relx=0.5, rely=0.5, anchor="center")
         self.widgets["footer"].update({
-            "download_progress": download_progress,
-            "download_progress_frame": download_progress_frame,
-            "download_progress_label": download_progress_label
+            "progress": download_progress,
+            "progress_frame": download_progress_frame,
+            "progress_label": download_progress_label
         })
         button_spacer = tk.Frame(
             footer,
@@ -763,28 +753,39 @@ class SoftwareManagerView:
         self.list_progress.stop()
         self.list_progress.pack_forget()
 
-    def show_download_progress(self) -> None:
-        """Show animated progress until the first transfer size is known."""
+    def show_progress(self, style: str, maximum: Optional[int] = None) -> None:
+        """Show shared footer progress for downloads or batch uninstall."""
         footer = self.widgets["footer"]
-        progress = footer["download_progress"]
-        progress_frame = footer["download_progress_frame"]
+        progress = footer["progress"]
+        progress_frame = footer["progress_frame"]
+        mode = "determinate" if maximum is not None else "indeterminate"
         progress.stop()
-        progress.configure(mode="indeterminate", value=0)
-        footer["download_progress_label"].config(text="")
+        progress.configure(
+            style=style, mode=mode,
+            maximum=maximum if maximum is not None else 100,
+            value=0
+        )
+        footer["progress_label"].config(
+            text="0%" if maximum is not None else "", background="#0e192c"
+        )
         if not progress_frame.winfo_manager():
             progress_frame.pack(
                 side="left", fill="x", expand=True, padx=14
             )
-        progress.start(12)
+        if mode == "indeterminate":
+            progress.start(12)
 
-    def update_download_transfer_progress(
-        self, downloaded_bytes: int, total_bytes: Optional[int]
+    def update_progress(
+        self,
+        progress_value: int,
+        total: Optional[int],
+        fill_color: str = "#3478e5"
     ) -> None:
-        """Show aggregate byte progress, or animate when size is unknown."""
+        """Update shared progress, animating when the total is unknown."""
         footer = self.widgets["footer"]
-        progress = footer["download_progress"]
-        label = footer["download_progress_label"]
-        if total_bytes is None or total_bytes <= 0:
+        progress = footer["progress"]
+        label = footer["progress_label"]
+        if total is None or total <= 0:
             label.config(text="")
             if str(progress.cget("mode")) != "indeterminate":
                 progress.stop()
@@ -795,23 +796,23 @@ class SoftwareManagerView:
         if str(progress.cget("mode")) != "determinate":
             progress.stop()
             progress.configure(mode="determinate")
-        percentage = min(downloaded_bytes * 100 // total_bytes, 100)
+        percentage = min(progress_value * 100 // total, 100)
         progress.configure(
-            maximum=total_bytes,
-            value=min(downloaded_bytes, total_bytes)
+            maximum=total,
+            value=min(progress_value, total)
         )
         label.config(
             text=f"{percentage}%",
-            background="#3478e5" if percentage >= 50 else "#0e192c"
+            background=fill_color if percentage >= 50 else "#0e192c"
         )
 
-    def hide_download_progress(self) -> None:
-        """Stop and hide the download progress indicator."""
+    def hide_progress(self) -> None:
+        """Stop and hide the shared footer progress indicator."""
         footer = self.widgets["footer"]
-        progress = footer["download_progress"]
+        progress = footer["progress"]
         progress.stop()
-        footer["download_progress_label"].config(text="")
-        footer["download_progress_frame"].pack_forget()
+        footer["progress_label"].config(text="")
+        footer["progress_frame"].pack_forget()
 
     def _scroll_treeview(
         self, *args: str

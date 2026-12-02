@@ -57,8 +57,6 @@
   "invalid_programs": "Entrées d’application non valides",
   "selection_warning_title": "Attention",
   "selection_warning": "Veuillez sélectionner des applications.",
-  "confirm_title": "Confirmer la désinstallation",
-  "confirm_message": "Les applications suivantes sont sélectionnées pour la désinstallation :\n\n{names}\n\nContinuer ?",
   "progress_title": "Progression de la désinstallation",
   "progress_close": "Fermer",
   "progress_status": "{successful} sur {total} désinstallées avec succès ; {remaining} restantes ({processed} sur {total} traitées)",

@@ -57,8 +57,6 @@
   "invalid_programs": "Voci dell’applicazione non valide",
   "selection_warning_title": "Attenzione",
   "selection_warning": "Seleziona le applicazioni.",
-  "confirm_title": "Conferma disinstallazione",
-  "confirm_message": "Le seguenti applicazioni sono selezionate per la disinstallazione:\n\n{names}\n\nContinuare?",
   "progress_title": "Avanzamento disinstallazione",
   "progress_close": "Chiudi",
   "progress_status": "{successful} di {total} disinstallate correttamente; {remaining} rimanenti ({processed} di {total} elaborate)",

@@ -10,7 +10,7 @@ import webbrowser
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple, cast
 
 from .application_updates import (
@@ -32,12 +32,6 @@ from .program_versions import (
     get_download_url,
     get_latest_version_details,
     has_safe_download_link
-)
-from .rounded_widgets import (
-    RoundedButton,
-    RoundedButtonStyle,
-    RoundedPanel,
-    RoundedPanelStyle
 )
 from .single_instance import (
     acquire_application_mutex,
@@ -396,7 +390,7 @@ class SoftwareManager:
 
         self.downloads_in_progress = True
         self.view.set_downloads_in_progress(True)
-        self.view.show_download_progress()
+        self.view.show_progress("Horizontal.TProgressbar")
         self.view.set_status(
             "status_downloading_updates",
             completed=0,
@@ -411,7 +405,7 @@ class SoftwareManager:
         except (OSError, RuntimeError) as exc:
             self.downloads_in_progress = False
             self.view.set_downloads_in_progress(False)
-            self.view.hide_download_progress()
+            self.view.hide_progress()
             self.view.set_status(
                 "status_downloads_failed",
                 downloaded=0,
@@ -436,7 +430,7 @@ class SoftwareManager:
         ) -> None:
             self.root.after(
                 0,
-                self.view.update_download_transfer_progress,
+                self.view.update_progress,
                 downloaded_bytes,
                 total_bytes
             )
@@ -588,7 +582,7 @@ class SoftwareManager:
         """Restore the download action and report the batch result."""
         self.downloads_in_progress = False
         self.view.set_downloads_in_progress(False)
-        self.view.hide_download_progress()
+        self.view.hide_progress()
         if failures:
             failed: int = len(failures)
             self.view.set_status(
@@ -686,7 +680,7 @@ class SoftwareManager:
             )
 
     def uninstall_selected(self) -> None:
-        """Confirm the selection and process each uninstall request."""
+        """Process each selected program with its individual confirmation."""
         programs: List[Dict[str, Any]] = self.view.selected_programs()
         if not programs:
             messagebox.showwarning(
@@ -695,101 +689,15 @@ class SoftwareManager:
             )
             return
 
-        names: str = "\n".join(program["name"] for program in programs)
-        confirm: bool = messagebox.askyesno(
-            self._text("confirm_title"),
-            self._text("confirm_message", names=names)
-        )
-        if not confirm:
-            return
-
         self._uninstall_programs(programs)
         self.refresh()
 
-    def _create_uninstall_progress(
-        self, total: int
-    ) -> Tuple[
-        tk.Toplevel,
-        ttk.Progressbar,
-        ttk.Label,
-        RoundedButton
-    ]:
-        """Create a window showing uninstall progress for a batch."""
-        window = tk.Toplevel(self.root)
-        window.title(self._text("progress_title"))
-        window.transient(self.root)
-        window.resizable(False, False)
-        window.configure(background="#0b1120")
-
-        panel = RoundedPanel(
-            window,
-            RoundedPanelStyle(
-                fill="#121d31",
-                background="#0b1120",
-                outline="#263752",
-                radius=13,
-                inset=14
-            )
-        )
-        panel.pack(fill="both", expand=True, padx=12, pady=12)
-        frame: tk.Frame = panel.content
-        status = ttk.Label(
-            frame,
-            text="",
-            justify="left",
-            wraplength=460,
-            style="Status.TLabel"
-        )
-        status.pack(fill="x", pady=(0, 12))
-
-        progress = ttk.Progressbar(
-            frame,
-            mode="determinate",
-            maximum=total,
-            length=440,
-            style="Horizontal.TProgressbar"
-        )
-        if total > 1:
-            progress.pack(fill="x")
-        close_button = RoundedButton(
-            frame,
-            self._text("progress_close"),
-            command=window.destroy,
-            style=RoundedButtonStyle(
-                background="#3478e5",
-                foreground="#ffffff",
-                hover_background="#2867cc",
-                border="#4386f0",
-                canvas_background="#121d31",
-                font=("Segoe UI", 9, "bold"),
-                padx=14,
-                pady=8,
-                radius=12
-            )
-        )
-        close_button.pack(side="right", pady=(14, 0))
-        close_button.set_enabled(False)
-        window.protocol("WM_DELETE_WINDOW", close_button.invoke)
-
-        window.update_idletasks()
-        x: int = self.root.winfo_rootx() + (
-            self.root.winfo_width() - window.winfo_width()
-        ) // 2
-        y: int = self.root.winfo_rooty() + (
-            self.root.winfo_height() - window.winfo_height()
-        ) // 2
-        window.geometry(f"+{x}+{y}")
-        getattr(window, "lift")()
-        return window, progress, status, close_button
-
     def _update_uninstall_progress(
         self,
-        widgets: Tuple[tk.Toplevel, ttk.Progressbar, ttk.Label],
         counts: Tuple[int, int, int],
         current_program: str = ""
     ) -> None:
-        """Refresh uninstall counts and the progress bar."""
-        window, progress, status = widgets
+        """Refresh uninstall counts and the main-window progress bar."""
         successful, processed, total = counts
         status_text: str = self._text(
             "progress_status",
@@ -802,33 +710,33 @@ class SoftwareManager:
             status_text += self._text(
                 "progress_current", program=current_program
             )
-        progress.config(value=processed)
-        status.config(text=status_text)
-        window.update_idletasks()
+        if total > 1:
+            self.view.update_progress(processed, total, "#b83d50")
+        self.view.status.config(text=status_text)
+        self.root.update_idletasks()
 
     def _uninstall_programs(
         self, programs: List[Dict[str, Any]]
     ) -> None:
         """Uninstall selected programs and update their progress."""
         total: int = len(programs)
-        window, progress, status, close_button = (
-            self._create_uninstall_progress(total)
-        )
-        progress_widgets: Tuple[tk.Toplevel, ttk.Progressbar, ttk.Label] = window, progress, status
+        if total > 1:
+            self.view.show_progress("Uninstall.Horizontal.TProgressbar", total)
         successful = 0
-        for processed, program in enumerate(programs, start=1):
-            self._update_uninstall_progress(
-                progress_widgets,
-                (successful, processed - 1, total),
-                program["name"]
-            )
-            if self.uninstall_one(program):
-                successful += 1
-            self._update_uninstall_progress(
-                progress_widgets, (successful, processed, total)
-            )
-
-        close_button.set_enabled(True)
+        try:
+            for processed, program in enumerate(programs, start=1):
+                self._update_uninstall_progress(
+                    (successful, processed - 1, total),
+                    program["name"]
+                )
+                if self.uninstall_one(program):
+                    successful += 1
+                self._update_uninstall_progress(
+                    (successful, processed, total)
+                )
+        finally:
+            if total > 1:
+                self.view.hide_progress()
         self.view.set_status(
             "status_uninstall_finished",
             successful=successful,

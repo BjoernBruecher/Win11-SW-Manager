@@ -34,7 +34,7 @@ This project reads installed applications from the Windows registry, displays th
 - Show the main window before the initial system scan and populate the table afterward
 - See the live number of selected programs marked for uninstall
 - Track progress while reading and updating the program list
-- Track successful uninstallations and remaining programs with a progress bar for multi-program uninstalls
+- Track successful uninstallations and remaining programs with a red progress bar and percentage for multi-program uninstalls
 - Export the program list as JSON
 - Import a previously exported JSON file
 - Uninstall selected programs with safety checks
@@ -153,7 +153,8 @@ GitHub CLI (`gh`), and an authenticated GitHub CLI session.
 - Import and export dialogs suggest a JSON filename in the currently selected language.
 - Installation dates and estimated sizes are read from the registry when available. Size values are estimates reported by each installer.
 - Some programs may require administrator rights to uninstall successfully.
-- A confirmation prompt is shown before uninstalling. Unsafe or script-based uninstall commands are not executed automatically.
+- Multi-program uninstall progress is shown as a red bar with a centered percentage in the main window footer, without a separate progress window.
+- Each selected program prompts for confirmation immediately before its uninstall; there is no batch-wide confirmation dialog. Unsafe or script-based uninstall commands are not executed automatically.
 
 ## Troubleshooting winget source issues
 

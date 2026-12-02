@@ -160,8 +160,8 @@ class SoftwareManagerTests(unittest.TestCase):
         manager.view = SimpleNamespace(
             selected_programs=lambda: selected,
             set_downloads_in_progress=Mock(),
-            show_download_progress=Mock(),
-            hide_download_progress=Mock(),
+            show_progress=Mock(),
+            hide_progress=Mock(),
             set_status=Mock()
         )
 
@@ -169,7 +169,9 @@ class SoftwareManagerTests(unittest.TestCase):
 
         self.assertEqual(len(thread.call_args.kwargs["args"][0]), 2)
         self.assertEqual(thread.call_args.kwargs["args"][1], [])
-        manager.view.show_download_progress.assert_called_once_with()
+        manager.view.show_progress.assert_called_once_with(
+            "Horizontal.TProgressbar"
+        )
         thread.return_value.start.assert_called_once()
         self.assertTrue(manager.downloads_in_progress)
 
@@ -211,7 +213,7 @@ class SoftwareManagerTests(unittest.TestCase):
         ]
         manager.view = SimpleNamespace(
             mark_update_downloaded=Mock(),
-            update_download_transfer_progress=Mock()
+            update_progress=Mock()
         )
         with patch(
             "src.software_manager.download_installer",
@@ -233,6 +235,46 @@ class SoftwareManagerTests(unittest.TestCase):
             callbacks.count(manager.view.mark_update_downloaded),
             len(programs),
         )
+
+    def test_uninstall_progress_shows_percentage_on_red_bar(self) -> None:
+        """Update main-window progress and status without a progress window."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.view = SimpleNamespace(
+            update_progress=Mock(),
+            status=Mock(),
+            language=SimpleNamespace(get=lambda: "US")
+        )
+        manager.root = Mock()
+
+        manager._update_uninstall_progress(  # pylint: disable=protected-access
+            (1, 2, 4)
+        )
+
+        manager.view.update_progress.assert_called_once_with(
+            2, 4, "#b83d50"
+        )
+        status_text: str = manager.view.status.config.call_args.kwargs["text"]
+        self.assertIn("2 of 4 processed", status_text)
+        manager.root.update_idletasks.assert_called_once_with()
+
+    @patch("src.software_manager.messagebox.askyesno")
+    def test_uninstall_selection_skips_batch_confirmation(
+        self, askyesno: Mock
+    ) -> None:
+        """Start the batch directly; individual confirmations remain in place."""
+        programs = [{"name": "Example App"}]
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.view = SimpleNamespace(
+            selected_programs=Mock(return_value=programs)
+        )
+
+        with patch.object(manager, "_uninstall_programs") as uninstall:
+            with patch.object(manager, "refresh") as refresh:
+                manager.uninstall_selected()
+
+        uninstall.assert_called_once_with(programs)
+        refresh.assert_called_once_with()
+        askyesno.assert_not_called()
 
     @patch("src.software_manager_view.position_status_cells")
     def test_multiple_updateable_selections_enable_downloads(

@@ -87,6 +87,15 @@ def configure_style(root: tk.Tk) -> None:
         thickness=12
     )
     style.configure(
+        "Uninstall.Horizontal.TProgressbar",
+        background="#b83d50",
+        troughcolor="#0e192c",
+        bordercolor="#263752",
+        lightcolor="#b83d50",
+        darkcolor="#b83d50",
+        thickness=12
+    )
+    style.configure(
         "TEntry",
         fieldbackground="#0e192c",
         foreground="#e8eefb",
