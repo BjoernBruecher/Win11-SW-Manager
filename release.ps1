@@ -7,11 +7,13 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $versionFile = Join-Path $projectRoot "src\version.py"
+$readmeFile = Join-Path $projectRoot "README.md"
 $buildScript = Join-Path $projectRoot "build_exe.ps1"
 $executablePath = Join-Path $projectRoot "dist\Win11-SW-Manager.exe"
 $checksumPath = "$executablePath.sha256"
 
 $originalVersionContent = [System.IO.File]::ReadAllText($versionFile)
+$originalReadmeContent = [System.IO.File]::ReadAllText($readmeFile)
 if (
     $originalVersionContent -notmatch
     '(?m)^APP_VERSION = "(\d+)\.(\d+)\.(\d+)\.(\d+)"\r?$'
@@ -130,14 +132,28 @@ try {
     $updatedVersionContent = $originalVersionContent -replace `
         '(?m)^APP_VERSION = "[^"]+"\r?$',
         "APP_VERSION = `"$appVersion`""
-    $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText(
-        $versionFile,
-        $updatedVersionContent,
-        $utf8WithoutBom
+    $badgePattern = '(?m)^\[!\[Latest Release\]\(https://img\.shields\.io/badge/Latest%20Release-v\d+\.\d+\.\d+\.\d+-blue\)\]\(https://github\.com/BjoernBruecher/Win11-SW-Manager/releases/latest\)\r?$'
+    if ([regex]::Matches($originalReadmeContent, $badgePattern).Count -ne 1) {
+        throw "Could not find exactly one static release badge in $readmeFile."
+    }
+    $updatedReadmeContent = [regex]::Replace(
+        $originalReadmeContent,
+        $badgePattern,
+        "[![Latest Release](https://img.shields.io/badge/Latest%20Release-v$appVersion-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases/latest)"
     )
-
+    $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
     try {
+        [System.IO.File]::WriteAllText(
+            $versionFile,
+            $updatedVersionContent,
+            $utf8WithoutBom
+        )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $updatedReadmeContent,
+            $utf8WithoutBom
+        )
+
         & $buildScript -PythonCommand $PythonCommand
         if ($LASTEXITCODE -ne 0) {
             throw "Executable build failed."
@@ -159,12 +175,17 @@ try {
             $originalVersionContent,
             $utf8WithoutBom
         )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $originalReadmeContent,
+            $utf8WithoutBom
+        )
         throw
     }
 
-    & git add -- "src/version.py"
+    & git add -- "src/version.py" "README.md"
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not stage the application version change."
+        throw "Could not stage the application version and README badge changes."
     }
 
     & git commit -m "Release $tag"

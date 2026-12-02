@@ -1,6 +1,6 @@
 # Win11-SW-Manager
 
-[![Latest Release](https://img.shields.io/github/v/release/BjoernBruecher/Win11-SW-Manager?display_name=tag&sort=semver)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)
+[![Latest Release](https://img.shields.io/badge/Latest%20Release-v0.9.13.21-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases/latest)
 
 A small Windows utility for overview and management of installed programs on Windows 11.
 
@@ -135,11 +135,11 @@ The supplied version must contain exactly three dot-separated numbers, for
 example `1.0.0`. The script prints the current version as a reference and
 rejects a lower or malformed version prefix. If `-Version` is omitted, the
 script prompts for it. The script sets the fourth number to the total Git
-commit count at the release commit, builds the executable, calculates its
-SHA-256 checksum, commits the version change,
-creates and pushes the matching tag, and publishes a GitHub release with the
-executable and checksum file attached. It requires Git, PyInstaller, GitHub
-CLI (`gh`), and an authenticated GitHub CLI session.
+commit count at the release commit, updates the README release badge, builds
+the executable, calculates its SHA-256 checksum, and commits both the version
+and badge changes. It then creates and pushes the matching tag and publishes a
+GitHub release with the executable and checksum file attached. It requires
+Git, PyInstaller, GitHub CLI (`gh`), and an authenticated GitHub CLI session.
 
 ## Usage notes
 
