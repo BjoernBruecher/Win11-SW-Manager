@@ -1,12 +1,19 @@
 """Tests for application-level version lookup behavior."""
 
+# pyright: reportPrivateUsage=false, reportAttributeAccessIssue=false
+# pyright: reportUnknownArgumentType=false, reportUnknownMemberType=false
+# pyright: reportUnknownLambdaType=false, reportUnknownParameterType=false
+# pyright: reportUnknownVariableType=false, reportMissingParameterType=false
+
 import threading
 import time
+from typing import Any, Callable, Dict, Optional
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from src.rounded_widgets import RoundedButton
 from src.software_manager import (
     LatestVersionLookup,
     SoftwareManager,
@@ -18,21 +25,87 @@ from src.software_manager_view import SoftwareManagerView
 class SoftwareManagerTests(unittest.TestCase):
     """Verify troubleshooting guidance for winget lookup failures."""
 
+    @patch("src.software_manager_view.ttk.Scrollbar")
+    @patch("src.software_manager_view.ttk.Treeview")
+    def test_create_table_returns_widget_without_setting_read_only_property(
+        self, treeview: Mock, _scrollbar: Mock
+    ) -> None:
+        """Build the tree for the interface builder to store."""
+        view: SoftwareManagerView = SoftwareManagerView.__new__(
+            SoftwareManagerView
+        )
+        view.widgets = {"status_cells": {}}
+        tree = treeview.return_value
+
+        result = view._create_table(Mock())  # pylint: disable=protected-access
+
+        self.assertIs(result, tree)
+
+    @patch("src.software_manager.is_newer_version", return_value=True)
+    @patch(
+        "src.software_manager.get_latest_release_version",
+        return_value="0.9.14.1",
+    )
+    def test_new_release_is_dispatched_to_the_ui(
+        self, _get_latest_release_version: Mock, _is_newer_version: Mock
+    ) -> None:
+        """Only send a newer GitHub version to the UI thread."""
+        scheduled = []
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.root = SimpleNamespace(
+            after=lambda delay, callback, *args: scheduled.append(
+                (delay, callback, args)
+            )
+        )
+
+        manager._release_check_worker()  # pylint: disable=protected-access
+
+        self.assertEqual(len(scheduled), 1)
+        self.assertEqual(scheduled[0][2], ("0.9.14.1",))
+
+    @patch("src.software_manager.is_newer_version", return_value=False)
+    @patch(
+        "src.software_manager.get_latest_release_version",
+        return_value="0.9.13.17",
+    )
+    def test_current_release_does_not_show_an_update_link(
+        self, _get_latest_release_version: Mock, _is_newer_version: Mock
+    ) -> None:
+        """Do not show the release link when this build is current."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.root = Mock()
+
+        manager._release_check_worker()  # pylint: disable=protected-access
+
+        manager.root.after.assert_not_called()
+
+    @patch("src.software_manager.webbrowser.open", return_value=True)
+    def test_release_link_opens_the_latest_github_release(self, open_browser: Mock) -> None:
+        """Open GitHub's latest release page from the footer link."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+
+        manager.open_latest_release()
+
+        open_browser.assert_called_once_with(
+            "https://github.com/BjoernBruecher/"
+            "Win11-SW-Manager/releases/latest"
+        )
+
     @patch("src.software_manager.get_download_url")
     @patch("src.software_manager.get_latest_version_details")
     def test_versions_are_dispatched_before_download_link_lookups(
-        self, get_versions, get_download_url
-    ):
+        self, get_versions: Mock, get_download_url: Mock
+    ) -> None:
         """Show available versions without waiting for installer URLs."""
-        programs = [{"name": "Example App"}]
+        programs: list[dict[str, str]] = [{"name": "Example App"}]
         scheduled = []
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.root = SimpleNamespace(
             after=lambda delay, callback, *args: scheduled.append(args)
         )
         get_versions.return_value = (["2.0"], ["Example.App"], [True])
 
-        def find_download_url(*_args):
+        def find_download_url(*_args) -> str:
             self.assertEqual(len(scheduled), 1)
             return "https://example.com/installer.exe"
 
@@ -51,10 +124,10 @@ class SoftwareManagerTests(unittest.TestCase):
         ])
 
     @patch("src.software_manager.get_latest_version_details")
-    def test_unexpected_lookup_error_is_reported_to_ui(self, get_versions):
+    def test_unexpected_lookup_error_is_reported_to_ui(self, get_versions: Mock) -> None:
         """Dispatch a failure result instead of leaving the status checking."""
         programs = []
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.root = Mock()
         get_versions.side_effect = RuntimeError("unexpected failure")
 
@@ -67,7 +140,7 @@ class SoftwareManagerTests(unittest.TestCase):
         self.assertIsNone(manager.root.after.call_args.args[4].versions)
 
     @patch("src.software_manager.threading.Thread")
-    def test_selected_updates_are_started_as_one_batch(self, thread):
+    def test_selected_updates_are_started_as_one_batch(self, thread: Mock) -> None:
         """Include every selected safe update and ignore non-updates."""
         selected = [
             {
@@ -82,11 +155,13 @@ class SoftwareManagerTests(unittest.TestCase):
             },
             {"name": "Current App", "update_available": False},
         ]
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.downloads_in_progress = False
         manager.view = SimpleNamespace(
             selected_programs=lambda: selected,
             set_downloads_in_progress=Mock(),
+            show_download_progress=Mock(),
+            hide_download_progress=Mock(),
             set_status=Mock()
         )
 
@@ -94,24 +169,32 @@ class SoftwareManagerTests(unittest.TestCase):
 
         self.assertEqual(len(thread.call_args.kwargs["args"][0]), 2)
         self.assertEqual(thread.call_args.kwargs["args"][1], [])
+        manager.view.show_download_progress.assert_called_once_with()
         thread.return_value.start.assert_called_once()
         self.assertTrue(manager.downloads_in_progress)
 
-    def test_download_worker_never_runs_more_than_two_downloads(self):
+    def test_download_worker_never_runs_more_than_two_downloads(self) -> None:
         """Run parallel downloads with a hard two-worker ceiling."""
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.root = Mock()
-        lock = threading.Lock()
+        download_lock = threading.Lock()
         start_together = threading.Barrier(2)
         active = 0
         maximum_active = 0
         started = 0
 
-        def fake_download(program, _directory):
+        def fake_download(
+            program: Dict[str, str],
+            _directory: Path,
+            *,
+            progress_callback: Optional[Callable[[int, Optional[int]], None]] = None,
+        ) -> Path:
             nonlocal active, maximum_active, started
-            with lock:
+            if progress_callback is not None:
+                progress_callback(5, 10)
+            with download_lock:
                 started += 1
-                wait_for_pair = started <= 2
+                wait_for_pair: bool = started <= 2
                 active += 1
                 maximum_active = max(maximum_active, active)
             try:
@@ -120,12 +203,16 @@ class SoftwareManagerTests(unittest.TestCase):
                 time.sleep(0.02)
                 return Path(program["name"])
             finally:
-                with lock:
+                with download_lock:
                     active -= 1
 
-        programs = [
+        programs: list[dict[str, str]] = [
             {"name": f"App {index}"} for index in range(5)
         ]
+        manager.view = SimpleNamespace(
+            mark_update_downloaded=Mock(),
+            update_download_transfer_progress=Mock()
+        )
         with patch(
             "src.software_manager.download_installer",
             side_effect=fake_download
@@ -136,17 +223,28 @@ class SoftwareManagerTests(unittest.TestCase):
 
         self.assertEqual(maximum_active, 2)
         self.assertEqual(
-            manager.root.after.call_args.args[1],
-            manager._finish_download_batch
+            manager.root.after.call_args.args[1].__name__,
+            "_finish_download_batch"
+        )
+        callbacks: list[Any] = [
+            call.args[1] for call in manager.root.after.call_args_list
+        ]
+        self.assertEqual(
+            callbacks.count(manager.view.mark_update_downloaded),
+            len(programs),
         )
 
     @patch("src.software_manager_view.position_status_cells")
     def test_multiple_updateable_selections_enable_downloads(
         self, _position_status_cells
-    ):
+    ) -> None:
         """Enable the batch action when selected rows have safe update links."""
-        view = SoftwareManagerView.__new__(SoftwareManagerView)
-        view.tree = Mock()
+        view: SoftwareManagerView = SoftwareManagerView.__new__(SoftwareManagerView)
+        view._interface_widgets = SimpleNamespace(  # pylint: disable=protected-access
+            tree=Mock(),
+            status=Mock(),
+            list_progress=Mock(),
+        )
         view.tree.selection.return_value = ("1", "2")
         view.widgets = {
             "summary_values": {"selected": Mock()},
@@ -167,19 +265,35 @@ class SoftwareManagerTests(unittest.TestCase):
 
         view.update_selection_count()
 
-        button = view.action_buttons["download_update"]
+        button: RoundedButton = view.action_buttons["download_update"]
         button.set_enabled.assert_called_once_with(True)
 
         view.set_downloads_in_progress(True)
 
         self.assertFalse(button.set_enabled.call_args.args[0])
 
-    def test_failed_lookup_exposes_troubleshooting_link(self):
+    @patch("src.software_manager_view.SoftwareManagerView.selected_programs")
+    @patch("src.software_manager_view.SoftwareManagerView._populate_program_table")
+    def test_download_completion_marks_only_current_program(
+        self, populate_program_table, selected_programs
+    ) -> None:
+        """Store downloaded state on the matching visible inventory row."""
+        program = {"name": "Example App", "update_available": True}
+        view: SoftwareManagerView = SoftwareManagerView.__new__(SoftwareManagerView)
+        view.programs = [program]
+        selected_programs.return_value = [program]
+
+        view.mark_update_downloaded(program)
+
+        self.assertTrue(program["update_downloaded"])
+        populate_program_table.assert_called_once_with([program])
+
+    def test_failed_lookup_exposes_troubleshooting_link(self) -> None:
         """Expose the README link when latest-version lookup fails."""
         programs = []
         view = Mock()
         view.programs = programs
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.latest_version_lookup_generation = 3
         manager.view = view
 
@@ -195,9 +309,9 @@ class SoftwareManagerTests(unittest.TestCase):
         )
 
     @patch("src.software_manager.webbrowser.open", return_value=True)
-    def test_troubleshooting_link_opens_readme_anchor(self, open_browser):
+    def test_troubleshooting_link_opens_readme_anchor(self, open_browser) -> None:
         """Open the README section from the status link callback."""
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
 
         manager.open_winget_troubleshooting()
 
@@ -207,9 +321,9 @@ class SoftwareManagerTests(unittest.TestCase):
     @patch("src.software_manager.webbrowser.open", return_value=False)
     def test_troubleshooting_link_reports_browser_failure(
         self, _open_browser, show_error
-    ):
+    ) -> None:
         """Report when the user's browser cannot open the README link."""
-        manager = SoftwareManager.__new__(SoftwareManager)
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
         manager.view = SimpleNamespace(
             language=SimpleNamespace(get=lambda: "US")
         )

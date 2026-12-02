@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from string import Formatter
-from typing import Dict, Optional, Set
+from typing import Dict, List, Optional, Set, cast
 
 
 _LOCALE_FILES: Dict[str, str] = {
@@ -94,16 +94,17 @@ def _load_locale(filename: str) -> Dict[str, str]:
             f"Localization file {path} must contain a JSON object."
         )
 
-    invalid_entries = [
-        key for key, value in translations.items()
-        if not isinstance(key, str) or not isinstance(value, str)
+    translations_typed = cast(Dict[str, object], translations)
+    invalid_entries: List[str] = [
+        key for key, value in translations_typed.items()
+        if not isinstance(value, str)
     ]
     if invalid_entries:
         raise ValueError(
             f"Localization file {path} must map string keys to string "
             "values."
         )
-    return translations
+    return cast(Dict[str, str], translations_typed)
 
 
 def _format_fields(value: str, language: str, key: str) -> Set[str]:

@@ -1,0 +1,203 @@
+{
+  "GeneratedAt": "2026-12-02T14:58:33.8546915+01:00",
+  "ProjectRoot": "C:\\Users\\BjoernBruecher\\Documents\\Projects\\GitHub\\Win11-SW-Manager",
+  "TotalIssues": 14,
+  "Results": [
+    {
+      "Name": "Flake8",
+      "Available": true,
+      "ExitCode": 1,
+      "DurationSeconds": 1.19,
+      "Issues": [
+        {
+          "File": "C:\\Users\\BjoernBruecher\\Documents\\Projects\\GitHub\\Win11-SW-Manager\\src\\software_manager.py",
+          "Line": 422,
+          "Column": 5,
+          "Code": "C901",
+          "Severity": "error",
+          "Message": "'SoftwareManager._download_updates_worker' is too complex (13)"
+        },
+        {
+          "File": "C:\\Users\\BjoernBruecher\\Documents\\Projects\\GitHub\\Win11-SW-Manager\\src\\software_manager.py",
+          "Line": 431,
+          "Column": 9,
+          "Code": "E301",
+          "Severity": "error",
+          "Message": "expected 1 blank line, found 0"
+        },
+        {
+          "File": "C:\\Users\\BjoernBruecher\\Documents\\Projects\\GitHub\\Win11-SW-Manager\\tests\\test_software_manager.py",
+          "Line": 8,
+          "Column": 1,
+          "Code": "F401",
+          "Severity": "error",
+          "Message": "'_thread.lock' imported but unused"
+        },
+        {
+          "File": "C:\\Users\\BjoernBruecher\\Documents\\Projects\\GitHub\\Win11-SW-Manager\\tests\\test_software_manager.py",
+          "Line": 165,
+          "Column": 9,
+          "Code": "F811",
+          "Severity": "error",
+          "Message": "redefinition of unused 'lock' from line 8"
+        }
+      ],
+      "Statistics": [
+        {
+          "Code": "C901",
+          "Count": 1
+        },
+        {
+          "Code": "E301",
+          "Count": 1
+        },
+        {
+          "Code": "F401",
+          "Count": 1
+        },
+        {
+          "Code": "F811",
+          "Count": 1
+        }
+      ]
+    },
+    {
+      "Name": "Pylint",
+      "Available": true,
+      "ExitCode": 28,
+      "DurationSeconds": 7.27,
+      "Issues": [
+        {
+          "File": "src\\software_manager.py",
+          "Line": 248,
+          "Column": 16,
+          "Code": "broad-exception-caught",
+          "Severity": "warning",
+          "Message": "Catching too general exception Exception"
+        },
+        {
+          "File": "src\\software_manager.py",
+          "Line": 291,
+          "Column": 24,
+          "Code": "broad-exception-caught",
+          "Severity": "warning",
+          "Message": "Catching too general exception Exception"
+        },
+        {
+          "File": "src\\software_manager.py",
+          "Line": 514,
+          "Column": 24,
+          "Code": "broad-exception-caught",
+          "Severity": "warning",
+          "Message": "Catching too general exception Exception"
+        },
+        {
+          "File": "src\\software_manager_view.py",
+          "Line": 1,
+          "Column": 1,
+          "Code": "too-many-lines",
+          "Severity": "convention",
+          "Message": "Too many lines in module (1147/1000)"
+        },
+        {
+          "File": "src\\software_manager_view.py",
+          "Line": 49,
+          "Column": 1,
+          "Code": "too-many-instance-attributes",
+          "Severity": "refactor",
+          "Message": "Too many instance attributes (13/11)"
+        },
+        {
+          "File": "src\\software_manager_view.py",
+          "Line": 49,
+          "Column": 1,
+          "Code": "too-many-public-methods",
+          "Severity": "refactor",
+          "Message": "Too many public methods (27/25)"
+        },
+        {
+          "File": "src\\version.py",
+          "Line": 3,
+          "Column": 1,
+          "Code": "mixed-line-endings",
+          "Severity": "convention",
+          "Message": "Mixed line endings LF and CRLF"
+        },
+        {
+          "File": "tests\\test_software_manager.py",
+          "Line": 165,
+          "Column": 9,
+          "Code": "redefined-outer-name",
+          "Severity": "warning",
+          "Message": "Redefining name 'lock' from outer scope (line 8)"
+        },
+        {
+          "File": "tests\\test_software_manager.py",
+          "Line": 212,
+          "Column": 13,
+          "Code": "protected-access",
+          "Severity": "warning",
+          "Message": "Access to a protected member _finish_download_batch of a client class"
+        },
+        {
+          "File": "tests\\test_software_manager.py",
+          "Line": 8,
+          "Column": 1,
+          "Code": "unused-import",
+          "Severity": "warning",
+          "Message": "Unused lock imported from _thread"
+        }
+      ],
+      "Statistics": [
+        {
+          "Code": "broad-exception-caught",
+          "Count": 3
+        },
+        {
+          "Code": "mixed-line-endings",
+          "Count": 1
+        },
+        {
+          "Code": "protected-access",
+          "Count": 1
+        },
+        {
+          "Code": "redefined-outer-name",
+          "Count": 1
+        },
+        {
+          "Code": "too-many-instance-attributes",
+          "Count": 1
+        },
+        {
+          "Code": "too-many-lines",
+          "Count": 1
+        },
+        {
+          "Code": "too-many-public-methods",
+          "Count": 1
+        },
+        {
+          "Code": "unused-import",
+          "Count": 1
+        }
+      ]
+    },
+    {
+      "Name": "yamllint",
+      "Available": false,
+      "ExitCode": null,
+      "DurationSeconds": 0,
+      "Issues": null,
+      "Statistics": null
+    },
+    {
+      "Name": "gitlint",
+      "Available": false,
+      "ExitCode": null,
+      "DurationSeconds": 0,
+      "Issues": null,
+      "Statistics": null
+    }
+  ]
+}

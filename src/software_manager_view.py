@@ -1,9 +1,7 @@
 """Tkinter presentation layer for the Windows software manager."""
 
-import math
 import sys
 import tkinter as tk
-from datetime import datetime
 from pathlib import Path
 from tkinter import ttk
 from typing import (
@@ -12,10 +10,10 @@ from typing import (
     Dict,
     List,
     Literal,
+    NamedTuple,
     Optional,
     Sequence,
     Tuple,
-    Union,
     cast
 )
 
@@ -34,7 +32,8 @@ from .table_status_cells import (
     make_status_link_callback,
     open_status_link,
     position_status_cells,
-    set_table_scroll
+    set_table_scroll,
+    status_cell_color
 )
 from .rounded_widgets import (
     RoundedButton,
@@ -43,6 +42,20 @@ from .rounded_widgets import (
     RoundedPanelStyle
 )
 from .version import APP_VERSION
+from .software_manager_style import configure_style
+from .software_manager_view_helpers import (
+    SortValue,
+    program_sort_value,
+    update_program_stats,
+)
+
+
+class _InterfaceWidgets(NamedTuple):
+    """Widgets returned together by the interface builder."""
+
+    tree: ttk.Treeview
+    status: ttk.Label
+    list_progress: ttk.Progressbar
 
 
 class SoftwareManagerView:
@@ -78,7 +91,8 @@ class SoftwareManagerView:
             "labels": {},
             "action_buttons": {},
             "icons": {},
-            "status_cells": {}
+            "status_cells": {},
+            "footer": {}
         }
         self.variables: Dict[str, tk.StringVar] = {
             "search": tk.StringVar(master=self.root),
@@ -89,9 +103,6 @@ class SoftwareManagerView:
         }
         self.status_key: str = "status_ready"
         self.status_values: Dict[str, object] = {}
-        self.tree: ttk.Treeview
-        self.status: ttk.Label
-        self.list_progress: ttk.Progressbar
         self.root.title(self._text("window_title"))
         bundle_directory = Path(getattr(
             sys,
@@ -117,13 +128,15 @@ class SoftwareManagerView:
         )
         self.root.geometry(f"1200x{window_height}")
         self.root.minsize(950, min(700, window_height))
-        self.setup_style()
-        self.tree, self.status, self.list_progress = self.create_interface(
-            on_refresh,
-            on_export,
-            on_import,
-            on_uninstall,
-            on_download_update=on_download_update
+        configure_style(self.root)
+        self._interface_widgets = _InterfaceWidgets(
+            *self._create_interface(
+                on_refresh,
+                on_export,
+                on_import,
+                on_uninstall,
+                on_download_update=on_download_update
+            )
         )
         self._update_sort_indicators("name", False)
         self.tree.bind(
@@ -137,8 +150,25 @@ class SoftwareManagerView:
             ),
             add=True
         )
-        self.default_program_icon = self.create_default_program_icon()
+        self.widgets["icons"]["default_program"] = (
+            self._create_default_program_icon()
+        )
         self.apply_language()
+
+    @property
+    def tree(self) -> ttk.Treeview:
+        """Return the program table widget."""
+        return self._interface_widgets.tree
+
+    @property
+    def status(self) -> ttk.Label:
+        """Return the footer status label."""
+        return self._interface_widgets.status
+
+    @property
+    def list_progress(self) -> ttk.Progressbar:
+        """Return the inventory progress bar."""
+        return self._interface_widgets.list_progress
 
     @property
     def summary_values(self) -> Dict[str, ttk.Label]:
@@ -165,134 +195,7 @@ class SoftwareManagerView:
         """Return the selected language variable."""
         return self.variables["language"]
 
-    def setup_style(self) -> None:
-        """Configure the application's ttk widget styles."""
-        style = ttk.Style(self.root)
-        style.theme_use("clam")
-        style.configure("TFrame", background="#0b1120")
-        style.configure(
-            "Toolbar.TFrame",
-            background="#121d31"
-        )
-        style.configure(
-            "Header.TLabel",
-            background="#0b1120",
-            foreground="#f1f5ff",
-            font=("Segoe UI", 21, "bold")
-        )
-        style.configure(
-            "Subheader.TLabel",
-            background="#0b1120",
-            foreground="#95a7c7",
-            font=("Segoe UI", 10)
-        )
-        style.configure(
-            "CardTitle.TLabel",
-            background="#17243a",
-            foreground="#95a7c7",
-            font=("Segoe UI", 8, "bold")
-        )
-        style.configure(
-            "CardValue.TLabel",
-            background="#17243a",
-            foreground="#f1f5ff",
-            font=("Segoe UI", 17, "bold")
-        )
-        style.configure(
-            "Toolbar.TLabel",
-            background="#121d31",
-            foreground="#c5d2e8",
-            font=("Segoe UI", 10)
-        )
-        style.configure(
-            "Language.TRadiobutton",
-            background="#121d31",
-            foreground="#95a7c7",
-            font=("Segoe UI", 9, "bold"),
-            padding=(5, 3)
-        )
-        style.map(
-            "Language.TRadiobutton",
-            background=[("active", "#121d31")],
-            foreground=[("selected", "#f1f5ff")]
-        )
-        style.configure(
-            "Status.TLabel",
-            background="#121d31",
-            foreground="#95a7c7",
-            font=("Segoe UI", 10)
-        )
-        style.configure(
-            "StatusLink.TLabel",
-            background="#121d31",
-            foreground="#60a5fa",
-            font=("Segoe UI", 10, "underline")
-        )
-        style.configure(
-            "Horizontal.TProgressbar",
-            background="#3478e5",
-            troughcolor="#0e192c",
-            bordercolor="#263752",
-            lightcolor="#3478e5",
-            darkcolor="#3478e5",
-            thickness=12
-        )
-        style.configure(
-            "TEntry",
-            fieldbackground="#0e192c",
-            foreground="#e8eefb",
-            insertcolor="#e8eefb",
-            padding=(9, 7)
-        )
-        style.configure(
-            "Treeview",
-            background="#17243a",
-            foreground="#e5ecfa",
-            fieldbackground="#17243a",
-            borderwidth=0,
-            relief="flat",
-            rowheight=38,
-            font=("Segoe UI", 9)
-        )
-        style.layout(
-            "Treeview",
-            [
-                ("Treeview.padding", {
-                    "sticky": "nswe",
-                    "children": [
-                        ("Treeview.treearea", {"sticky": "nswe"})
-                    ]
-                })
-            ]
-        )
-        style.configure(
-            "Treeview.Heading",
-            background="#17243a",
-            foreground="#c7d4eb",
-            borderwidth=0,
-            relief="flat",
-            padding=(11, 12),
-            font=("Segoe UI", 9, "bold")
-        )
-        style.map(
-            "Treeview",
-            background=[("selected", "#2c65b8")],
-            foreground=[("selected", "white")]
-        )
-        style.map(
-            "Treeview.Heading",
-            background=[("active", "#202f49")],
-            relief=[("pressed", "flat"), ("active", "flat")]
-        )
-        style.configure(
-            "Vertical.TScrollbar",
-            background="#24344e",
-            troughcolor="#121d31",
-            bordercolor="#121d31",
-            arrowcolor="#9baccc"
-        )
-
-    def create_interface(
+    def _create_interface(
         self,
         on_refresh: Callable[[], None],
         on_export: Callable[[], None],
@@ -436,8 +339,8 @@ class SoftwareManagerView:
         self._make_button(
             parent, "refresh", on_refresh, "Accent.TButton"
         )
-        self._make_button(parent, "select_all", self.select_all)
-        self._make_button(parent, "clear_selection", self.clear_selection)
+        self._make_button(parent, "select_all", self._select_all)
+        self._make_button(parent, "clear_selection", self._clear_selection)
         self._make_button(
             parent, "import_json", on_import, "Import.TButton"
         )
@@ -477,7 +380,7 @@ class SoftwareManagerView:
             highlightthickness=0,
             font=("Segoe UI", 10)
         ).pack(padx=8, pady=5)
-        self.search.trace_add("write", self.filter_programs)
+        self.search.trace_add("write", self._filter_programs)
 
     def _create_language_selector(self, parent: tk.Misc) -> None:
         """Add a rounded radio option for each supported locale."""
@@ -522,6 +425,35 @@ class SoftwareManagerView:
                 **self.status_values
             )
         )
+        self._refresh_update_notice()
+
+    def set_update_available(
+        self, version: str, on_open_release: Callable[[], None]
+    ) -> None:
+        """Show a localized link when a newer release is available."""
+        footer = self.widgets["footer"]
+        footer["update_version"] = version
+        footer["open_release"] = on_open_release
+        self._refresh_update_notice()
+        footer["update_notice"].pack(side="left", padx=(8, 0))
+
+    def _refresh_update_notice(self) -> None:
+        footer = self.widgets["footer"]
+        version = footer.get("update_version")
+        if version is None:
+            return
+        footer["update_notice"].config(
+            text=self._text(
+                "update_available",
+                version=version
+            )
+        )
+
+    def _open_latest_release(self, _event: Optional[tk.Event] = None) -> str:
+        on_open_release = self.widgets["footer"].get("open_release")
+        if on_open_release is not None:
+            on_open_release()
+        return "break"
 
     def _create_table(self, parent: tk.Misc) -> ttk.Treeview:
         """Create the sortable table and its vertical scrollbar."""
@@ -530,13 +462,12 @@ class SoftwareManagerView:
             parent, columns=columns, show="tree headings",
             selectmode="extended"
         )
-        self.tree = tree
         tree.heading("#0", text="")
         for column, title in self.COLUMN_TITLES.items():
             tree.heading(
                 column,
                 text=title,
-                command=lambda selected=column: self.sort_programs(selected)
+                command=lambda selected=column: self._sort_programs(selected)
             )
         tree.column(
             "#0", width=42, minwidth=42, stretch=False, anchor="center"
@@ -562,7 +493,7 @@ class SoftwareManagerView:
         status_cells = self.widgets["status_cells"]
         tree.configure(
             yscrollcommand=lambda first, last: set_table_scroll(
-                scrollbar, tree, status_cells, first, last
+                scrollbar, tree, status_cells, str(first), str(last)
             )
         )
         tree.bind(
@@ -587,6 +518,17 @@ class SoftwareManagerView:
             text=f"v{APP_VERSION}",
             style="Subheader.TLabel"
         ).pack(side="left")
+        update_notice = ttk.Label(
+            copyright_footer,
+            text="",
+            style="UpdateLink.Subheader.TLabel",
+            cursor="hand2",
+            takefocus=True
+        )
+        self.widgets["footer"]["update_notice"] = update_notice
+        update_notice.bind("<Button-1>", self._open_latest_release)
+        update_notice.bind("<Return>", self._open_latest_release)
+        update_notice.bind("<space>", self._open_latest_release)
         ttk.Label(
             copyright_footer,
             text="Copyright (C) 2026 Bjoern Bruecher",
@@ -638,6 +580,36 @@ class SoftwareManagerView:
             mode="indeterminate",
             style="Horizontal.TProgressbar"
         )
+        download_progress_frame = tk.Frame(
+            footer,
+            background="#121d31",
+            height=18,
+            highlightthickness=0
+        )
+        download_progress_frame.pack_propagate(False)
+        download_progress = ttk.Progressbar(
+            download_progress_frame,
+            mode="indeterminate",
+            style="Horizontal.TProgressbar"
+        )
+        download_progress.pack(fill="both", expand=True)
+        download_progress_label = tk.Label(
+            download_progress_frame,
+            text="",
+            background="#0e192c",
+            foreground="#f1f5ff",
+            font=("Segoe UI", 8, "bold"),
+            borderwidth=0,
+            padx=3
+        )
+        download_progress_label.place(
+            relx=0.5, rely=0.5, anchor="center"
+        )
+        self.widgets["footer"].update({
+            "download_progress": download_progress,
+            "download_progress_frame": download_progress_frame,
+            "download_progress_label": download_progress_label
+        })
         button_spacer = tk.Frame(
             footer,
             width=16,
@@ -694,7 +666,7 @@ class SoftwareManagerView:
         button.pack(side="left", padx=4)
         self.action_buttons[key] = button
 
-    def create_default_program_icon(self) -> tk.PhotoImage:
+    def _create_default_program_icon(self) -> tk.PhotoImage:
         """Create a generic icon for programs without a registered icon."""
         image = tk.PhotoImage(master=self.root, width=24, height=24)
         image.put("#2563eb", to=(2, 2, 22, 22))
@@ -711,7 +683,7 @@ class SoftwareManagerView:
         """Replace the inventory and render it using the supplied icons."""
         self.programs = programs
         self.program_icons = program_icons
-        self.filter_programs()
+        self._filter_programs()
 
     def set_latest_versions(
         self,
@@ -791,6 +763,56 @@ class SoftwareManagerView:
         self.list_progress.stop()
         self.list_progress.pack_forget()
 
+    def show_download_progress(self) -> None:
+        """Show animated progress until the first transfer size is known."""
+        footer = self.widgets["footer"]
+        progress = footer["download_progress"]
+        progress_frame = footer["download_progress_frame"]
+        progress.stop()
+        progress.configure(mode="indeterminate", value=0)
+        footer["download_progress_label"].config(text="")
+        if not progress_frame.winfo_manager():
+            progress_frame.pack(
+                side="left", fill="x", expand=True, padx=14
+            )
+        progress.start(12)
+
+    def update_download_transfer_progress(
+        self, downloaded_bytes: int, total_bytes: Optional[int]
+    ) -> None:
+        """Show aggregate byte progress, or animate when size is unknown."""
+        footer = self.widgets["footer"]
+        progress = footer["download_progress"]
+        label = footer["download_progress_label"]
+        if total_bytes is None or total_bytes <= 0:
+            label.config(text="")
+            if str(progress.cget("mode")) != "indeterminate":
+                progress.stop()
+                progress.configure(mode="indeterminate", value=0)
+                progress.start(12)
+            return
+
+        if str(progress.cget("mode")) != "determinate":
+            progress.stop()
+            progress.configure(mode="determinate")
+        percentage = min(downloaded_bytes * 100 // total_bytes, 100)
+        progress.configure(
+            maximum=total_bytes,
+            value=min(downloaded_bytes, total_bytes)
+        )
+        label.config(
+            text=f"{percentage}%",
+            background="#3478e5" if percentage >= 50 else "#0e192c"
+        )
+
+    def hide_download_progress(self) -> None:
+        """Stop and hide the download progress indicator."""
+        footer = self.widgets["footer"]
+        progress = footer["download_progress"]
+        progress.stop()
+        footer["download_progress_label"].config(text="")
+        footer["download_progress_frame"].pack_forget()
+
     def _scroll_treeview(
         self, *args: str
     ) -> Optional[Tuple[float, float]]:
@@ -808,7 +830,7 @@ class SoftwareManagerView:
             for item_id in self.tree.selection()
         ]
 
-    def filter_programs(self, *_: object) -> None:
+    def _filter_programs(self, *_: object) -> None:
         """Rebuild the table with programs matching the search field."""
         term = self.search.get().lower()
         self.filtered = [
@@ -819,7 +841,7 @@ class SoftwareManagerView:
         self._sort_filtered_programs()
         self._populate_program_table()
 
-    def sort_programs(self, column: str) -> None:
+    def _sort_programs(self, column: str) -> None:
         """Sort visible programs by a column and toggle its direction."""
         active_column, active_reverse = self._active_sort()
         reverse = not active_reverse if active_column == column else False
@@ -848,11 +870,11 @@ class SoftwareManagerView:
             column, reverse = self._active_sort()
 
         sortable: List[
-            Tuple[Union[float, datetime, str], Dict[str, Any]]
+            Tuple[SortValue, Dict[str, Any]]
         ] = []
         missing: List[Dict[str, Any]] = []
         for program in self.filtered:
-            value = self._program_sort_value(program, column)
+            value = program_sort_value(program, column)
             if value is None:
                 missing.append(program)
             else:
@@ -862,31 +884,6 @@ class SoftwareManagerView:
             reverse=reverse
         )
         self.filtered = [program for _, program in sortable] + missing
-
-    @staticmethod
-    def _program_sort_value(
-        program: Dict[str, Any], column: str
-    ) -> Optional[Union[float, datetime, str]]:
-        """Return a type-aware sort value, or None for missing metadata."""
-        if column == "update_status":
-            status = program.get("update_status")
-            return {"latest": "1", "update": "2"}.get(status)
-        value = program.get(column)
-        if value is None or value == "":
-            return None
-        if column == "estimated_size":
-            try:
-                size = float(value)
-            except (TypeError, ValueError):
-                return None
-            return size if math.isfinite(size) else None
-        if column == "install_date":
-            try:
-                return datetime.strptime(str(value), "%Y%m%d")
-            except ValueError:
-                return None
-        text = str(value).strip().casefold()
-        return text or None
 
     def _populate_program_table(
         self, selected_programs: Sequence[Dict[str, Any]] = ()
@@ -910,7 +907,7 @@ class SoftwareManagerView:
                 iid=str(index),
                 text="",
                 image=self.program_icons.get(
-                    icon_path, self.default_program_icon
+                    icon_path, self.widgets["icons"]["default_program"]
                 ),
                 values=(
                     program["name"],
@@ -930,7 +927,7 @@ class SoftwareManagerView:
                     self.widgets["status_cells"],
                     str(index),
                     format_status_text(program, self._text),
-                    "#4ade80" if version_status == "latest" else "#fb923c",
+                    status_cell_color(program, version_status),
                     on_activate=(
                         make_status_link_callback(
                             self.tree,
@@ -947,21 +944,12 @@ class SoftwareManagerView:
                 self.list_progress.configure(value=index + 1)
                 if index % 10 == 0 or index + 1 == total:
                     self.root.update_idletasks()
-        self._update_program_stats()
+        update_program_stats(
+            self.programs, self.filtered, self.summary_values
+        )
         self.update_selection_count()
         self.root.after_idle(position_status_cells, self.tree,
                              self.widgets["status_cells"])
-
-    def _update_program_stats(self) -> None:
-        """Refresh installed, visible, and publisher summary counters."""
-        publishers = {
-            str(program.get("publisher", "")).strip().casefold()
-            for program in self.programs
-            if str(program.get("publisher", "")).strip()
-        }
-        self.summary_values["installed"].config(text=str(len(self.programs)))
-        self.summary_values["visible"].config(text=str(len(self.filtered)))
-        self.summary_values["publishers"].config(text=str(len(publishers)))
 
     def _update_sort_indicators(
         self, column: str, reverse: bool
@@ -995,10 +983,17 @@ class SoftwareManagerView:
         self.downloads_in_progress = in_progress
         self.update_selection_count()
 
-    def select_all(self) -> None:
+    def mark_update_downloaded(self, program: Dict[str, Any]) -> None:
+        """Mark a completed update download and refresh its status color."""
+        if not any(item is program for item in self.programs):
+            return
+        program["update_downloaded"] = True
+        self._populate_program_table(self.selected_programs())
+
+    def _select_all(self) -> None:
         """Select all programs currently shown in the table."""
         self.tree.selection_set(self.tree.get_children())
 
-    def clear_selection(self) -> None:
+    def _clear_selection(self) -> None:
         """Clear the current table selection."""
         self.tree.selection_remove(self.tree.selection())

@@ -3,8 +3,7 @@
 import math
 import tkinter as tk
 from tkinter import font as tkfont
-from typing import NamedTuple
-from typing import Callable, List, Optional, Tuple, Union
+from typing import Any, Callable, List, NamedTuple, Optional, Tuple, Union
 
 
 class RoundedPanelStyle(NamedTuple):
@@ -111,7 +110,7 @@ class RoundedButton:
         """Create a rounded button with pointer and keyboard activation."""
         self._style: RoundedButtonStyle = style or RoundedButtonStyle()
         self._font: tkfont.Font = tkfont.Font(
-            parent=parent, font=self._style.font
+            root=parent, font=self._style.font
         )
         self._text: str = text
         self._command: Optional[Callable[[], object]] = command
@@ -137,7 +136,7 @@ class RoundedButton:
         self.widget.bind("<Return>", self._on_key)
         self.widget.bind("<space>", self._on_key)
 
-    def pack(self, *args: object, **kwargs: object) -> None:
+    def pack(self, *args: Any, **kwargs: Any) -> None:
         """Pack the underlying canvas widget."""
         self.widget.pack(*args, **kwargs)
 
@@ -230,7 +229,7 @@ class RoundedButton:
         )
         self._state = "hover" if should_invoke else "normal"
         self._draw_button()
-        if should_invoke:
+        if should_invoke and self._command is not None:
             self._command()
 
     def _on_key(self, event: tk.Event) -> Optional[str]:
@@ -259,7 +258,7 @@ def _rounded_rectangle_points(
         (right - radius, bottom - radius, 90, 0),
         (right - radius, top + radius, 0, -90)
     )
-    points = []
+    points: List[float] = []
     for center_x, center_y, start_angle, end_angle in corners:
         for step in range(9):
             angle = math.radians(

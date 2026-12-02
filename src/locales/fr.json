@@ -45,6 +45,8 @@
   "download_link_unavailable": "Aucun lien de téléchargement valide n’est disponible pour cette mise à jour.",
   "download_batch_errors": "Certaines mises à jour sélectionnées n’ont pas pu être téléchargées :\n{errors}",
   "download_browser_error": "Impossible d’ouvrir le lien de téléchargement dans un navigateur.",
+  "update_available": "Mise à jour disponible : v{version}",
+  "update_browser_error": "Impossible d’ouvrir la dernière version dans un navigateur.",
   "json_files": "Fichiers JSON",
   "json_filename": "applications_installees.json",
   "export_title": "Exportation",

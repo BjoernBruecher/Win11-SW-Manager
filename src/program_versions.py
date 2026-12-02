@@ -3,12 +3,12 @@
 import re
 import subprocess
 from typing import Any, Dict, List, Optional, Set, Tuple
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 
-_ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-_COLUMN_PATTERN = re.compile(r"\S(?:.*?\S)?(?=\s{2,}|$)")
-_HEADER_ROLES = {
+_ANSI_ESCAPE: re.Pattern[str] = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\S(?:.*?\S)?(?=\s{2,}|$)")
+_HEADER_ROLES: Dict[str, Set[str]] = {
     "available": {
         "available",
         "availableversion",
@@ -23,7 +23,7 @@ _HEADER_ROLES = {
     "source": {"source", "quelle", "origine", "fonte", "fuente"},
     "version": {"version", "versione", "versiones"},
 }
-_INSTALLER_URL_LABELS = {
+_INSTALLER_URL_LABELS: Set[str] = {
     "installerurl",
     "installationsprogrammurl",
     "urlduprogrammedinstallation",
@@ -40,7 +40,7 @@ class ProgramVersionLookupError(RuntimeError):
 def is_safe_download_url(url: str) -> bool:
     """Check that a download URL uses HTTP(S) without embedded credentials."""
     try:
-        parsed_url = urlsplit(url)
+        parsed_url: SplitResult = urlsplit(url)
     except ValueError:
         return False
     return (
@@ -55,8 +55,8 @@ def get_program_version_status(program: Dict[str, Any]) -> str:
     """Return whether a program is current, has an update, or is unmatched."""
     if program.get("update_available"):
         return "update"
-    installed = str(program.get("version", "")).strip().casefold()
-    latest = str(program.get("latest_version", "")).strip().casefold()
+    installed: str = str(program.get("version", "")).strip().casefold()
+    latest: str = str(program.get("latest_version", "")).strip().casefold()
     return "latest" if installed and installed == latest else ""
 
 
@@ -75,10 +75,10 @@ def _normalize(value: object) -> str:
 
 
 def _header_role(value: str) -> Optional[str]:
-    normalized = value.casefold().translate(
+    normalized: str = value.casefold().translate(
         str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "ss"})
     )
-    normalized = re.sub(r"[^a-z]", "", normalized)
+    normalized: str = re.sub(r"[^a-z]", "", normalized)
     for role, aliases in _HEADER_ROLES.items():
         if normalized in aliases:
             return role
@@ -87,10 +87,10 @@ def _header_role(value: str) -> Optional[str]:
 
 def _installer_urls(output: str) -> List[str]:
     """Extract installer URLs from English and supported localized output."""
-    urls = []
+    urls: List[str] = []
     for line in output.splitlines():
         label, separator, value = line.partition(":")
-        normalized_label = re.sub(
+        normalized_label: str = re.sub(
             r"[^a-z]",
             "",
             label.casefold().translate(
@@ -117,18 +117,18 @@ def _find_table_header(
     lines: List[str]
 ) -> Tuple[int, List[int], Dict[str, int]]:
     for index, line in enumerate(lines):
-        matches = list(_COLUMN_PATTERN.finditer(line.rstrip()))
-        starts = []
-        line_roles = {}
+        matches: List[re.Match[str]] = list(_COLUMN_PATTERN.finditer(line.rstrip()))
+        starts: List[int] = []
+        line_roles: Dict[str, int] = {}
         for match in matches:
-            header = match.group().strip()
-            role = _header_role(header)
-            tokens = list(re.finditer(r"\S+", match.group()))
-            token_roles = [
+            header: str = match.group().strip()
+            role: str | None = _header_role(header)
+            tokens: List[re.Match[str]] = list(re.finditer(r"\S+", match.group()))
+            token_roles: List[Tuple[re.Match[str], str | None]] = [
                 (token, _header_role(token.group()))
                 for token in tokens
             ]
-            recognized_tokens = [
+            recognized_tokens: List[Tuple[re.Match[str], str]] = [
                 (token, token_role)
                 for token, token_role in token_roles
                 if token_role
@@ -139,7 +139,7 @@ def _find_table_header(
                     line_roles[token_role] = len(starts)
                     starts.append(match.start() + token.start())
             else:
-                column = len(starts)
+                column: int = len(starts)
                 starts.append(match.start())
                 if role:
                     line_roles[role] = column
@@ -155,22 +155,22 @@ def _parse_package_row(
     starts: List[int],
     roles: Dict[str, int]
 ) -> Optional[Tuple[str, str, str, bool]]:
-    fields = [
+    fields: List[str] = [
         line[start:starts[column + 1]].strip()
         if column + 1 < len(starts)
         else line[start:].strip()
         for column, start in enumerate(starts)
     ]
-    package_name = fields[roles["name"]]
-    package_id = fields[roles["id"]]
+    package_name: str = fields[roles["name"]]
+    package_id: str = fields[roles["id"]]
     if not package_name or not package_id:
         return None
 
-    available_column = roles.get("available")
+    available_column: int | None = roles.get("available")
     if available_column is not None and fields[available_column]:
         return package_name, package_id, fields[available_column], True
 
-    source_column = roles.get("source")
+    source_column: int | None = roles.get("source")
     if source_column is not None and fields[source_column]:
         return package_name, package_id, fields[roles["version"]], False
     return None
@@ -180,33 +180,33 @@ def _parse_winget_list(
     output: str, programs: List[Dict[str, Any]]
 ) -> Tuple[List[str], List[str], List[bool]]:
     """Map exact winget package-name matches to versions and package IDs."""
-    lines = _ANSI_ESCAPE.sub("", output).splitlines()
+    lines: List[str] = _ANSI_ESCAPE.sub("", output).splitlines()
     header_index, starts, roles = _find_table_header(lines)
     matches_by_name: Dict[str, Set[Tuple[str, str, bool]]] = {}
     for line in lines[header_index + 1:]:
         if not line.strip() or re.fullmatch(r"[\s-]*-{3,}[\s-]*", line):
             continue
-        package = _parse_package_row(line, starts, roles)
+        package: Tuple[str, str, str, bool] | None = _parse_package_row(line, starts, roles)
         if package is not None:
             name, package_id, version, update_available = package
             if version:
                 matches_by_name.setdefault(_normalize(name), set()).add(
                     (version, package_id, update_available)
                 )
-    versions_by_name = {}
-    package_ids_by_name = {}
-    updates_by_name = {}
+    versions_by_name: Dict[str, str] = {}
+    package_ids_by_name: Dict[str, str] = {}
+    updates_by_name: Dict[str, bool] = {}
     for name, matches in matches_by_name.items():
-        versions = {match[0] for match in matches}
+        versions: Set[str] = {match[0] for match in matches}
         if len(versions) != 1:
             continue
         versions_by_name[name] = next(iter(versions))
         updates_by_name[name] = any(match[2] for match in matches)
-        package_ids = {match[1] for match in matches}
+        package_ids: Set[str] = {match[1] for match in matches}
         if len(package_ids) == 1:
             package_ids_by_name[name] = next(iter(package_ids))
 
-    program_names = [
+    program_names: List[str] = [
         _normalize(program.get("name", ""))
         for program in programs
     ]
@@ -225,10 +225,10 @@ def parse_winget_list(
     return versions
 
 
-def _run_winget(arguments: List[str]) -> subprocess.CompletedProcess:
+def _run_winget(arguments: List[str]) -> subprocess.CompletedProcess[str]:
     """Run winget without a shell and report command failures explicitly."""
     try:
-        result = subprocess.run(
+        result: subprocess.CompletedProcess[str] = subprocess.run(
             arguments,
             capture_output=True,
             check=False,
@@ -242,7 +242,7 @@ def _run_winget(arguments: List[str]) -> subprocess.CompletedProcess:
         raise ProgramVersionLookupError(str(exc)) from exc
 
     if result.returncode:
-        detail = result.stderr.strip() or result.stdout.strip()
+        detail: str = result.stderr.strip() or result.stdout.strip()
         raise ProgramVersionLookupError(
             detail or f"winget exited with code {result.returncode}."
         )
@@ -253,7 +253,7 @@ def get_latest_version_details(
     programs: List[Dict[str, Any]]
 ) -> Tuple[List[str], List[str], List[bool]]:
     """Return latest versions, exact package IDs, and update flags."""
-    result = _run_winget([
+    result: subprocess.CompletedProcess[str] = _run_winget([
         "winget",
         "list",
         "--disable-interactivity",
@@ -269,7 +269,7 @@ def get_latest_versions(programs: List[Dict[str, Any]]) -> List[str]:
 
 def get_download_url(package_id: str, version: str) -> str:
     """Return a safe HTTP(S) installer URL for an exact package version."""
-    result = _run_winget([
+    result: subprocess.CompletedProcess[str] = _run_winget([
         "winget",
         "show",
         "--id",

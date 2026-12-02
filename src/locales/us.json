@@ -45,6 +45,8 @@
   "download_link_unavailable": "A valid download link is not available for this update.",
   "download_batch_errors": "Some selected updates could not be downloaded:\n{errors}",
   "download_browser_error": "The download link could not be opened in a browser.",
+  "update_available": "Update available: v{version}",
+  "update_browser_error": "The latest release could not be opened in a browser.",
   "json_files": "JSON files",
   "json_filename": "installed_programs.json",
   "export_title": "Export",

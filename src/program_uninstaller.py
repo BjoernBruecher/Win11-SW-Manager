@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import re
 import subprocess
 from ctypes import wintypes
 from typing import List
@@ -54,7 +55,10 @@ class ProgramUninstaller:
         executable = os.path.basename(args[0]).lower()
         if executable in ("msiexec", "msiexec.exe"):
             if any(
-                argument.lower() in ("/qn", "/quiet")
+                re.fullmatch(
+                    r"[/-](?:q(?:[nbrf])?[+\-!]*|quiet|silent|passive)",
+                    argument.lower()
+                )
                 for argument in args
             ):
                 raise ValueError(

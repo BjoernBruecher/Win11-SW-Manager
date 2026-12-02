@@ -1,7 +1,8 @@
 """Tests for Windows Package Manager version lookup."""
 
 import unittest
-from unittest.mock import patch
+from typing import Iterable, List, Optional, Sequence
+from unittest.mock import Mock, patch
 
 from src.program_versions import (
     ProgramVersionLookupError,
@@ -11,7 +12,7 @@ from src.program_versions import (
     get_program_version_status,
     parse_winget_list,
 )
-from src.table_status_cells import format_status_text
+from src.table_status_cells import format_status_text, status_cell_color
 
 
 class VersionStatusTests(unittest.TestCase):
@@ -24,7 +25,7 @@ class VersionStatusTests(unittest.TestCase):
             "table_download_update": "Update",
         }
 
-        def translate(key):
+        def translate(key: str) -> str:
             return translations[key]
 
         self.assertEqual(
@@ -74,8 +75,33 @@ class VersionStatusTests(unittest.TestCase):
             "",
         )
 
+    def test_downloaded_update_uses_blue_status_color(self):
+        """Use blue only after an update installer has downloaded."""
+        self.assertEqual(
+            status_cell_color(
+                {"update_downloaded": True},
+                "update",
+            ),
+            "#60a5fa",
+        )
+        self.assertEqual(
+            status_cell_color({}, "update"),
+            "#fb923c",
+        )
+        self.assertEqual(
+            status_cell_color(
+                {"update_downloaded": True},
+                "latest",
+            ),
+            "#4ade80",
+        )
 
-def format_winget_table(rows, include_available=True, headers=None):
+
+def format_winget_table(
+    rows: Iterable[Sequence[str]],
+    include_available: bool = True,
+    headers: Optional[List[str]] = None,
+) -> str:
     """Format simple fixed-width winget output for parser tests."""
     headers = list(headers or ["Name", "Id", "Version"])
     widths = [16, 23, 11]
@@ -168,7 +194,7 @@ class ParseWingetListTests(unittest.TestCase):
         )
 
     @patch("src.program_versions.subprocess.run")
-    def test_returns_exact_package_ids_and_update_flags(self, run):
+    def test_returns_exact_package_ids_and_update_flags(self, run: Mock) -> None:
         """Only available updates are marked for installer lookup."""
         run.return_value.returncode = 0
         run.return_value.stdout = format_winget_table(
@@ -187,7 +213,7 @@ class ParseWingetListTests(unittest.TestCase):
         )
 
     @patch("src.program_versions.subprocess.run")
-    def test_does_not_guess_package_id_for_duplicate_names(self, run):
+    def test_does_not_guess_package_id_for_duplicate_names(self, run: Mock) -> None:
         """Keep ambiguous IDs unavailable even when names share a version."""
         run.return_value.returncode = 0
         run.return_value.stdout = format_winget_table(
@@ -209,7 +235,7 @@ class ParseWingetListTests(unittest.TestCase):
             parse_winget_list("winget could not connect", [{"name": "App"}])
 
     @patch("src.program_versions.subprocess.run")
-    def test_runs_winget_without_a_shell(self, run):
+    def test_runs_winget_without_a_shell(self, run: Mock) -> None:
         """Call winget through argv, not through a command shell."""
         run.return_value.returncode = 0
         run.return_value.stdout = format_winget_table(
@@ -226,7 +252,9 @@ class ParseWingetListTests(unittest.TestCase):
         self.assertFalse(run.call_args.kwargs["shell"])
 
     @patch("src.program_versions.subprocess.run")
-    def test_reads_installer_url_for_the_exact_available_version(self, run):
+    def test_reads_installer_url_for_the_exact_available_version(
+        self, run: Mock
+    ) -> None:
         """Resolve the installer URL for a specific package version."""
         run.return_value.returncode = 0
         run.return_value.stdout = (
@@ -253,7 +281,7 @@ class ParseWingetListTests(unittest.TestCase):
         self.assertFalse(run.call_args.kwargs["shell"])
 
     @patch("src.program_versions.subprocess.run")
-    def test_reads_a_localized_installer_url_label(self, run):
+    def test_reads_a_localized_installer_url_label(self, run: Mock) -> None:
         """Recognize translated winget field labels for installer URLs."""
         run.return_value.returncode = 0
         run.return_value.stdout = (
@@ -269,7 +297,7 @@ class ParseWingetListTests(unittest.TestCase):
         )
 
     @patch("src.program_versions.subprocess.run")
-    def test_requires_an_http_installer_url(self, run):
+    def test_requires_an_http_installer_url(self, run: Mock) -> None:
         """Reject winget metadata without a safe web installer URL."""
         run.return_value.returncode = 0
         run.return_value.stdout = "Installer Url: file:///local/setup.exe\n"
@@ -279,7 +307,7 @@ class ParseWingetListTests(unittest.TestCase):
             get_download_url("Example.Editor", "1.2.0")
 
     @patch("src.program_versions.subprocess.run")
-    def test_reports_winget_source_errors(self, run):
+    def test_reports_winget_source_errors(self, run: Mock) -> None:
         """Do not treat a failed winget lookup as a successful empty result."""
         run.return_value.returncode = 1
         run.return_value.stdout = ""

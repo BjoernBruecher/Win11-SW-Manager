@@ -25,6 +25,7 @@ This project reads installed applications from the Windows registry, displays th
 - Search for programs by name or vendor
 - Sort by any table column by clicking its heading
 - View the program name, version, publisher, installation date, and estimated size
+- Check GitHub for newer application releases and open the latest release from the version footer
 - Check the latest available version for catalog-matched programs using winget
 - See a green "Latest" indicator for programs already at the latest version
 - Download selected update installers to the Downloads folder, with at most two downloads at a time
@@ -102,6 +103,24 @@ shortcuts to the program. The build script adds Windows file properties from
 copyright, and original filename. Windows prompts for administrator permission whenever
 the executable starts.
 
+## Run configured linters
+
+Run all available linters that have repository configuration files:
+
+```powershell
+.\run-linters.ps1
+```
+
+The script runs Flake8, Pylint, yamllint, and gitlint. It prints every issue,
+then prints issue totals and code statistics. Tool-specific config files are
+used automatically.
+
+Generate a JSON report and return a failing exit code when issues are found:
+
+```powershell
+.\run-linters.ps1 -ReportPath lint-report.json -FailOnIssues
+```
+
 ## Create a release
 
 The application version is defined in `src/version.py`. After committing all
@@ -127,7 +146,7 @@ CLI (`gh`), and an authenticated GitHub CLI session.
 - Create a current backup of your system before using this program, especially before uninstalling software.
 - The application uses the Windows registry and the uninstall strings of installed applications.
 - On Windows startup, the interface selects the supported language matching the first language in the user's Windows language list. If it is unsupported or unavailable, English (US) is selected; the radio buttons can be used to change it.
-- Version status uses the configured winget sources and exact application-name matching. Matching programs at their latest version show a green **Latest** indicator; programs with an available update show an orange, clickable **↑ latest-version** value in the table. Select one or more updateable programs to download their installers to the Downloads folder; no more than two downloads run at the same time. Downloaded installers are not run automatically. Unmatched programs remain blank. Version lookup runs in the background, and installed programs still load if winget or its sources are unavailable. Winget source agreements must already be accepted; the application does not accept them automatically.
+- Version status uses the configured winget sources and exact application-name matching. Matching programs at their latest version show a green **Latest** indicator; programs with an available update show an orange, clickable **↑ latest-version** value in the table. After an update installer downloads successfully, its version is shown in blue under **Update status**. Select one or more updateable programs to download their installers to the Downloads folder; no more than two downloads run at the same time. The GUI shows byte-level transfer progress with a centered percentage when the server provides the download size, and an animated progress bar when it does not. Downloaded installers are not run automatically. Unmatched programs remain blank. Version lookup runs in the background, and installed programs still load if winget or its sources are unavailable. Winget source agreements must already be accepted; the application does not accept them automatically.
 - Winget may send installed application names to its configured sources during lookup.
 - The interface translations are stored in UTF-8 JSON files under `src/locales/`. Keep the keys and `{placeholders}` consistent between languages.
 - Import and export dialogs suggest a JSON filename in the currently selected language.
@@ -249,6 +268,7 @@ Once the app is running, the complete list can be saved as a JSON file. That fil
 
 ## License
 
-This project was created without a specific license agreement. Please use it according to the rules of your operating environment.
+This project is licensed under the GNU Affero General Public License v3.0
+(AGPL-3.0). See [LICENSE](LICENSE) for the full license text.
 
 Copyright (C) 2026 Bjoern Bruecher.

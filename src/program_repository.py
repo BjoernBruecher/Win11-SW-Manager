@@ -1,7 +1,7 @@
 """Read installed application metadata from the Windows registry."""
 
 from datetime import datetime
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, cast
 
 import winreg
 
@@ -13,9 +13,9 @@ class ProgramRepository:
         r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
     )
     REGISTRY_ROOTS: Tuple[
-        Tuple[winreg.HKEYType, int],
-        Tuple[winreg.HKEYType, int],
-        Tuple[winreg.HKEYType, int],
+        Tuple[object, int],
+        Tuple[object, int],
+        Tuple[object, int],
     ] = (
         (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY),
         (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
@@ -32,13 +32,13 @@ class ProgramRepository:
 
     def load_programs(self) -> List[Dict[str, Any]]:
         """Collect, deduplicate, and alphabetize installed applications."""
-        programs = []
-        seen = set()
+        programs: List[Dict[str, Any]] = []
+        seen: set[Tuple[str, object, object]] = set()
 
         for root, view in self.REGISTRY_ROOTS:
             try:
                 registry = winreg.OpenKey(
-                    root,
+                    cast(winreg.HKEYType, root),
                     self.REGISTRY_PATH,
                     0,
                     winreg.KEY_READ | view
@@ -60,7 +60,7 @@ class ProgramRepository:
                             uninstall = self._read_value(
                                 key, "UninstallString"
                             )
-                            item = {
+                            item: Dict[str, Any] = {
                                 "name": name,
                                 "version": self._read_value(
                                     key, "DisplayVersion"
@@ -87,7 +87,7 @@ class ProgramRepository:
                                 "registry_key": subname
                             }
                             unique_id = (
-                                name.lower(),
+                                str(name).lower(),
                                 item["version"],
                                 uninstall
                             )
@@ -121,7 +121,7 @@ def format_install_date(value: object, language: str = "DE") -> str:
 def format_size(value: object) -> str:
     """Format an estimated size in kilobytes for display."""
     try:
-        size_kb = float(value)
+        size_kb = float(str(value))
     except (TypeError, ValueError):
         return "—"
 

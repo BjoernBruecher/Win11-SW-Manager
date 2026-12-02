@@ -3,17 +3,27 @@
 import ctypes
 import json
 import logging
+from subprocess import CompletedProcess
 import threading
 import tkinter as tk
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple, cast
 
+from .application_updates import (
+    ReleaseCheckError,
+    get_latest_release_version,
+    is_newer_version
+)
 from .localization import detect_system_language, translate
-from .program_downloads import UpdateDownloadError, download_installer
+from .program_downloads import (
+    DownloadProgressTracker,
+    UpdateDownloadError,
+    download_installer
+)
 from .program_icons import get_program_icon_ppm
 from .program_repository import ProgramRepository
 from .program_uninstaller import ProgramUninstaller
@@ -34,8 +44,12 @@ from .single_instance import (
     release_application_mutex
 )
 from .software_manager_view import SoftwareManagerView
+from .version import APP_VERSION
 
 
+LATEST_RELEASE_URL = (
+    "https://github.com/BjoernBruecher/Win11-SW-Manager/releases/latest"
+)
 WINGET_TROUBLESHOOTING_URL = (
     "https://github.com/BjoernBruecher/Win11-SW-Manager/"
     "blob/main/README.md#troubleshooting-winget-source-issues"
@@ -74,6 +88,42 @@ class SoftwareManager:
         self._initial_refresh_id: Optional[str] = self.root.after(
             100, self._start_initial_refresh
         )
+        self.root.after(200, self._start_release_check)
+
+    def _start_release_check(self) -> None:
+        """Check GitHub for a newer release without blocking the interface."""
+        threading.Thread(
+            target=self._release_check_worker,
+            daemon=True
+        ).start()
+
+    def _release_check_worker(self) -> None:
+        """Fetch the latest tag and display a link if it is newer."""
+        try:
+            latest_version: str = get_latest_release_version()
+            newer_available: bool = is_newer_version(latest_version, APP_VERSION)
+        except (ReleaseCheckError, ValueError) as error:
+            logging.warning("Could not check for application updates: %s", error)
+            return
+        if newer_available:
+            self.root.after(
+                0, self._show_release_update, latest_version
+            )
+
+    def _show_release_update(self, version: str) -> None:
+        self.view.set_update_available(version, self.open_latest_release)
+
+    def open_latest_release(self) -> None:
+        """Open the latest application release in the default browser."""
+        try:
+            opened: bool = webbrowser.open(LATEST_RELEASE_URL)
+        except (OSError, webbrowser.Error):
+            opened = False
+        if not opened:
+            messagebox.showerror(
+                self._text("status_error"),
+                self._text("update_browser_error")
+            )
 
     def _start_initial_refresh(self) -> None:
         """Start the initial scan after the main window has rendered."""
@@ -103,11 +153,11 @@ class SoftwareManager:
     def _refresh_worker(self) -> None:
         """Read registry data and dispatch the result to the UI thread."""
         try:
-            programs = self.repository.load_programs()
-            icon_data = self._load_program_icons(programs)
+            programs: List[Dict[str, Any]] = self.repository.load_programs()
+            icon_data: Dict[str, bytes | None] = self._load_program_icons(programs)
         except (OSError, ValueError, ctypes.ArgumentError) as exc:
             programs = []
-            icon_data = {}
+            icon_data: Dict[str, Optional[bytes]] = {}
             error = str(exc)
         else:
             error = None
@@ -121,9 +171,9 @@ class SoftwareManager:
         programs: List[Dict[str, Any]]
     ) -> Dict[str, Optional[bytes]]:
         """Load each distinct registry-provided icon."""
-        icon_data = {}
+        icon_data: Dict[str, Optional[bytes]] = {}
         for program in programs:
-            icon_path = str(program.get("display_icon", "")).strip()
+            icon_path: str = str(program.get("display_icon", "")).strip()
             if not icon_path or icon_path in icon_data:
                 continue
             try:
@@ -146,7 +196,7 @@ class SoftwareManager:
             messagebox.showerror(self._text("status_error"), error)
             return
 
-        program_images = {}
+        program_images: Dict[str, tk.PhotoImage] = {}
         for icon_path, image_data in icon_data.items():
             if not image_data:
                 continue
@@ -174,7 +224,7 @@ class SoftwareManager:
         if not programs:
             return
         self.latest_version_lookup_generation += 1
-        generation = self.latest_version_lookup_generation
+        generation: int = self.latest_version_lookup_generation
         self.view.set_latest_versions([""] * len(programs))
         self.view.set_status("status_checking_versions")
         threading.Thread(
@@ -195,13 +245,14 @@ class SoftwareManager:
             lookup = LatestVersionLookup(
                 None, None, None, None, 0
             )
-        except Exception:
+        # Keep the background lookup failure visible instead of stranding UI state.
+        except Exception:  # pylint: disable=broad-exception-caught
             logging.exception("Could not check latest program versions.")
             lookup = LatestVersionLookup(
                 None, None, None, None, 0
             )
         else:
-            download_urls = [""] * len(programs)
+            download_urls: List[str] = [""] * len(programs)
             unavailable_links = 0
             lookup = LatestVersionLookup(
                 versions,
@@ -238,7 +289,8 @@ class SoftwareManager:
                         exc
                     )
                     unavailable_links += 1
-                except Exception:
+                # One unexpected package failure must not stop other lookups.
+                except Exception:  # pylint: disable=broad-exception-caught
                     logging.exception(
                         "Unexpected error getting the download link for %s %s.",
                         package_id,
@@ -298,7 +350,7 @@ class SoftwareManager:
     def open_winget_troubleshooting(self) -> None:
         """Open the README section for winget source troubleshooting."""
         try:
-            opened = webbrowser.open(WINGET_TROUBLESHOOTING_URL)
+            opened: bool = webbrowser.open(WINGET_TROUBLESHOOTING_URL)
         except (OSError, webbrowser.Error):
             opened = False
         if not opened:
@@ -312,7 +364,7 @@ class SoftwareManager:
         if self.downloads_in_progress:
             return
 
-        selected_updates = [
+        selected_updates: List[Dict[str, Any]] = [
             program for program in self.view.selected_programs()
             if program.get("update_available")
         ]
@@ -323,11 +375,11 @@ class SoftwareManager:
             )
             return
 
-        programs = [
+        programs: List[Dict[str, Any]] = [
             program for program in selected_updates
             if has_safe_download_link(program)
         ]
-        failures = [
+        failures: List[Tuple[str, str]] = [
             (
                 str(program.get("name", "")),
                 self._text("download_link_unavailable")
@@ -344,6 +396,7 @@ class SoftwareManager:
 
         self.downloads_in_progress = True
         self.view.set_downloads_in_progress(True)
+        self.view.show_download_progress()
         self.view.set_status(
             "status_downloading_updates",
             completed=0,
@@ -358,6 +411,7 @@ class SoftwareManager:
         except (OSError, RuntimeError) as exc:
             self.downloads_in_progress = False
             self.view.set_downloads_in_progress(False)
+            self.view.hide_download_progress()
             self.view.set_status(
                 "status_downloads_failed",
                 downloaded=0,
@@ -375,9 +429,22 @@ class SoftwareManager:
         """Download the batch with at most two concurrent installer requests."""
         downloaded = 0
         completed = 0
-        total = len(programs)
+        total: int = len(programs)
+
+        def report_transfer(
+            downloaded_bytes: int, total_bytes: Optional[int]
+        ) -> None:
+            self.root.after(
+                0,
+                self.view.update_download_transfer_progress,
+                downloaded_bytes,
+                total_bytes
+            )
+
+        transfer_progress = DownloadProgressTracker(report_transfer)
+
         try:
-            download_directory = Path.home() / "Downloads"
+            download_directory: Path = Path.home() / "Downloads"
         except (OSError, RuntimeError) as exc:
             logging.exception("Could not locate the Downloads folder.")
             failures.extend(
@@ -405,51 +472,103 @@ class SoftwareManager:
             return
 
         with executor:
-            futures = {}
-            for program in programs:
-                try:
-                    future = executor.submit(
-                        download_installer, program, download_directory
-                    )
-                except RuntimeError as exc:
-                    name = str(program.get("name", ""))
-                    logging.exception(
-                        "Could not start the download for %s.", name
-                    )
-                    failures.append((name, str(exc)))
-                    completed += 1
-                    self.root.after(
-                        0, self._update_download_progress, completed, total
-                    )
-                    continue
-                futures[future] = program
+            futures, completed = self._submit_update_downloads(
+                executor,
+                programs=programs,
+                download_directory=download_directory,
+                transfer_progress=transfer_progress,
+                failures=failures,
+                completed=completed,
+                total=total,
+            )
+            downloaded = self._collect_update_downloads(
+                futures,
+                transfer_progress=transfer_progress,
+                failures=failures,
+                completed=completed,
+                total=total,
+            )
+        self.root.after(
+            0, self._finish_download_batch, downloaded, failures
+        )
 
-            for future in as_completed(futures):
-                program = futures[future]
+    def _submit_update_downloads(
+        self,
+        executor: ThreadPoolExecutor,
+        *,
+        programs: List[Dict[str, Any]],
+        download_directory: Path,
+        transfer_progress: DownloadProgressTracker,
+        failures: List[Tuple[str, str]],
+        completed: int,
+        total: int,
+    ) -> Tuple[Dict[Future[Path], Dict[str, Any]], int]:
+        """Submit installer downloads and report requests that cannot start."""
+        futures: Dict[Future[Path], Dict[str, Any]] = {}
+        for program in programs:
+            try:
+                future = executor.submit(
+                    download_installer,
+                    program,
+                    download_directory,
+                    progress_callback=(
+                        lambda received, expected, item=program:
+                        transfer_progress.update(item, received, expected)
+                    ),
+                )
+            except RuntimeError as exc:
                 name = str(program.get("name", ""))
-                try:
-                    path = future.result()
-                except UpdateDownloadError as exc:
-                    logging.warning(
-                        "Could not download the update for %s: %s", name, exc
-                    )
-                    failures.append((name, str(exc)))
-                except Exception as exc:
-                    logging.exception(
-                        "Unexpected error downloading the update for %s.",
-                        name
-                    )
-                    failures.append((name, str(exc)))
-                else:
-                    downloaded += 1
-                    logging.info("Downloaded update for %s to %s", name, path)
+                logging.exception(
+                    "Could not start the download for %s.", name
+                )
+                failures.append((name, str(exc)))
                 completed += 1
                 self.root.after(
                     0, self._update_download_progress, completed, total
                 )
-        self.root.after(
-            0, self._finish_download_batch, downloaded, failures
-        )
+                continue
+            futures[future] = program
+        return futures, completed
+
+    def _collect_update_downloads(
+        self,
+        futures: Dict[Future[Path], Dict[str, Any]],
+        *,
+        transfer_progress: DownloadProgressTracker,
+        failures: List[Tuple[str, str]],
+        completed: int,
+        total: int,
+    ) -> int:
+        """Collect completed installer downloads and update the UI state."""
+        downloaded = 0
+        for future in as_completed(futures):
+            program = futures[future]
+            name = str(program.get("name", ""))
+            try:
+                path = future.result()
+            except UpdateDownloadError as exc:
+                logging.warning(
+                    "Could not download the update for %s: %s", name, exc
+                )
+                failures.append((name, str(exc)))
+            # Preserve per-program failure reporting and finish the whole batch.
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                logging.exception(
+                    "Unexpected error downloading the update for %s.", name
+                )
+                failures.append((name, str(exc)))
+            else:
+                downloaded += 1
+                logging.info("Downloaded update for %s to %s", name, path)
+                self.root.after(
+                    0, self.view.mark_update_downloaded, program
+                )
+            transfer_progress.refresh()
+            completed += 1
+            self.root.after(
+                0, self._update_download_progress, completed, total
+            )
+        return downloaded
 
     def _update_download_progress(
         self, completed: int, total: int
@@ -469,18 +588,19 @@ class SoftwareManager:
         """Restore the download action and report the batch result."""
         self.downloads_in_progress = False
         self.view.set_downloads_in_progress(False)
+        self.view.hide_download_progress()
         if failures:
-            failed = len(failures)
+            failed: int = len(failures)
             self.view.set_status(
                 "status_downloads_partial" if downloaded else
                 "status_downloads_failed",
                 downloaded=downloaded,
                 failed=failed
             )
-            details = "\n".join(
+            details: str = "\n".join(
                 f"{name}: {reason}" for name, reason in failures
             )
-            show_message = (
+            show_message: Callable[..., str] = (
                 messagebox.showwarning if downloaded
                 else messagebox.showerror
             )
@@ -495,7 +615,7 @@ class SoftwareManager:
 
     def export_json(self) -> None:
         """Save the full program inventory as a JSON file."""
-        path = filedialog.asksaveasfilename(
+        path: str = filedialog.asksaveasfilename(
             title=self._text("export_title"),
             defaultextension=".json",
             initialfile=self._text("json_filename"),
@@ -504,7 +624,7 @@ class SoftwareManager:
         if not path:
             return
 
-        data = {
+        data: Dict[str, Any] = {
             "export_date": datetime.now().isoformat(),
             "program_count": len(self.view.programs),
             "programs": self.view.programs
@@ -524,7 +644,7 @@ class SoftwareManager:
 
     def import_json(self) -> None:
         """Load and validate a program inventory from a JSON file."""
-        path = filedialog.askopenfilename(
+        path: str = filedialog.askopenfilename(
             title=self._text("import_json"),
             initialfile=self._text("json_filename"),
             filetypes=[(self._text("json_files"), "*.json")]
@@ -538,15 +658,19 @@ class SoftwareManager:
             if not isinstance(data, dict):
                 raise ValueError(self._text("invalid_json"))
 
-            imported = data.get("programs", [])
-            if not isinstance(imported, list):
+            data_object = cast(Dict[str, object], data)
+            imported_value: object = data_object.get("programs", [])
+            if not isinstance(imported_value, list):
                 raise ValueError(self._text("invalid_json"))
-            if any(
-                not isinstance(program, dict)
-                or not isinstance(program.get("name"), str)
-                for program in imported
-            ):
-                raise ValueError(self._text("invalid_programs"))
+            imported_items = cast(List[object], imported_value)
+            imported: List[Dict[str, Any]] = []
+            for program in imported_items:
+                if not isinstance(program, dict):
+                    raise ValueError(self._text("invalid_programs"))
+                program_object = cast(Dict[str, object], program)
+                if not isinstance(program_object.get("name"), str):
+                    raise ValueError(self._text("invalid_programs"))
+                imported.append(cast(Dict[str, Any], program))
             self.view.show_list_progress(
                 mode="determinate", maximum=len(imported)
             )
@@ -563,7 +687,7 @@ class SoftwareManager:
 
     def uninstall_selected(self) -> None:
         """Confirm the selection and process each uninstall request."""
-        programs = self.view.selected_programs()
+        programs: List[Dict[str, Any]] = self.view.selected_programs()
         if not programs:
             messagebox.showwarning(
                 self._text("selection_warning_title"),
@@ -571,8 +695,8 @@ class SoftwareManager:
             )
             return
 
-        names = "\n".join(program["name"] for program in programs)
-        confirm = messagebox.askyesno(
+        names: str = "\n".join(program["name"] for program in programs)
+        confirm: bool = messagebox.askyesno(
             self._text("confirm_title"),
             self._text("confirm_message", names=names)
         )
@@ -608,7 +732,7 @@ class SoftwareManager:
             )
         )
         panel.pack(fill="both", expand=True, padx=12, pady=12)
-        frame = panel.content
+        frame: tk.Frame = panel.content
         status = ttk.Label(
             frame,
             text="",
@@ -648,14 +772,14 @@ class SoftwareManager:
         window.protocol("WM_DELETE_WINDOW", close_button.invoke)
 
         window.update_idletasks()
-        x = self.root.winfo_rootx() + (
+        x: int = self.root.winfo_rootx() + (
             self.root.winfo_width() - window.winfo_width()
         ) // 2
-        y = self.root.winfo_rooty() + (
+        y: int = self.root.winfo_rooty() + (
             self.root.winfo_height() - window.winfo_height()
         ) // 2
         window.geometry(f"+{x}+{y}")
-        window.lift()
+        getattr(window, "lift")()
         return window, progress, status, close_button
 
     def _update_uninstall_progress(
@@ -667,7 +791,7 @@ class SoftwareManager:
         """Refresh uninstall counts and the progress bar."""
         window, progress, status = widgets
         successful, processed, total = counts
-        status_text = self._text(
+        status_text: str = self._text(
             "progress_status",
             successful=successful,
             total=total,
@@ -686,11 +810,11 @@ class SoftwareManager:
         self, programs: List[Dict[str, Any]]
     ) -> None:
         """Uninstall selected programs and update their progress."""
-        total = len(programs)
+        total: int = len(programs)
         window, progress, status, close_button = (
             self._create_uninstall_progress(total)
         )
-        progress_widgets = window, progress, status
+        progress_widgets: Tuple[tk.Toplevel, ttk.Progressbar, ttk.Label] = window, progress, status
         successful = 0
         for processed, program in enumerate(programs, start=1):
             self._update_uninstall_progress(
@@ -714,7 +838,7 @@ class SoftwareManager:
     def uninstall_one(self, program: Dict[str, Any]) -> bool:
         """Confirm and safely run one program's uninstall command."""
         name = program["name"]
-        confirm = messagebox.askyesno(
+        confirm: bool = messagebox.askyesno(
             self._text("single_confirm_title"),
             self._text("single_confirm_message", name=name)
         )
@@ -733,7 +857,7 @@ class SoftwareManager:
             return False
 
         try:
-            result = self.uninstaller.run(
+            result: CompletedProcess[bytes] = self.uninstaller.run(
                 command, language=self.view.language.get()
             )
         except (OSError, ValueError, ctypes.ArgumentError) as exc:
@@ -760,9 +884,9 @@ class SoftwareManager:
 
 def main() -> None:
     """Launch the Windows software manager."""
-    instance_mutex = acquire_application_mutex()
+    instance_mutex: int | None = acquire_application_mutex()
     if instance_mutex is None:
-        language = detect_system_language()
+        language: str = detect_system_language()
         messagebox.showinfo(
             translate(language, "already_running_title"),
             translate(language, "already_running_message")

@@ -1,7 +1,9 @@
 """Tests for startup administrator elevation."""
 
+# pyright: reportUnknownMemberType=false
+
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from src.admin import ensure_admin
 
@@ -10,7 +12,7 @@ class AdminTests(unittest.TestCase):
     """Verify startup privilege checks and relaunch arguments."""
 
     @patch("src.admin.ctypes.WinDLL", create=True)
-    def test_elevated_process_does_not_relaunch(self, load_dll):
+    def test_elevated_process_does_not_relaunch(self, load_dll: Mock) -> None:
         """Continue directly when Windows reports administrator privileges."""
         shell32 = load_dll.return_value
         shell32.IsUserAnAdmin.return_value = 1
@@ -22,8 +24,8 @@ class AdminTests(unittest.TestCase):
 
     @patch("src.admin.ctypes.WinDLL", create=True)
     def test_non_elevated_process_relaunches_with_original_arguments(
-        self, load_dll
-    ):
+        self, load_dll: Mock
+    ) -> None:
         """Use the UAC runas verb and preserve the script's arguments."""
         shell32 = load_dll.return_value
         shell32.IsUserAnAdmin.return_value = 0

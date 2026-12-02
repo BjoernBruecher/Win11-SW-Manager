@@ -132,6 +132,15 @@ def format_status_text(
     return ""
 
 
+def status_cell_color(program: Dict[str, Any], status: str) -> str:
+    """Choose a status color, distinguishing downloaded updates."""
+    if status == "latest":
+        return "#4ade80"
+    if status == "update":
+        return "#60a5fa" if program.get("update_downloaded") else "#fb923c"
+    return "#fb923c"
+
+
 def make_status_link_callback(
     tree: ttk.Treeview,
     programs: List[Dict[str, Any]],

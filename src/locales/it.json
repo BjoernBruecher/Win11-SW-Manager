@@ -45,6 +45,8 @@
   "download_link_unavailable": "Non è disponibile un link di download valido per questo aggiornamento.",
   "download_batch_errors": "Impossibile scaricare alcuni aggiornamenti selezionati:\n{errors}",
   "download_browser_error": "Impossibile aprire il link di download nel browser.",
+  "update_available": "Aggiornamento disponibile: v{version}",
+  "update_browser_error": "Impossibile aprire l’ultima versione nel browser.",
   "json_files": "File JSON",
   "json_filename": "programmi_installati.json",
   "export_title": "Esportazione",
