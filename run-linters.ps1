@@ -157,6 +157,16 @@ function Get-GitlintIssues {
                 Message = $Matches[3]
             }
         }
+        elseif ($text -match '^(\d+): ([TBCIM]\d+) (.+)$') {
+            $issues += [PSCustomObject]@{
+                File = "HEAD"
+                Line = [int]$Matches[1]
+                Column = 1
+                Code = $Matches[2]
+                Severity = "error"
+                Message = $Matches[3]
+            }
+        }
     }
     return $issues
 }
@@ -255,6 +265,12 @@ foreach ($result in $results) {
         continue
     }
 
+    if ($result.ExitCode -ne 0) {
+        Write-Host (
+            "[$($result.Name)] exited with code $($result.ExitCode)"
+        ) -ForegroundColor Red
+    }
+
     if ($result.Issues.Count -eq 0) {
         Write-Host "[$($result.Name)] no issues" -ForegroundColor Green
     }
@@ -283,11 +299,14 @@ Write-Host ""
 Write-Host "=== Issue statistics ==="
 Write-Host ("Total: {0}" -f $issueCount)
 foreach ($result in $results) {
-    $status = if ($result.Available) {
-        "$($result.Issues.Count) issue(s)"
+    $status = if (-not $result.Available) {
+        "tool unavailable"
+    }
+    elseif ($result.ExitCode -ne 0) {
+        "$($result.Issues.Count) issue(s), exit code $($result.ExitCode)"
     }
     else {
-        "tool unavailable"
+        "$($result.Issues.Count) issue(s)"
     }
     Write-Host ("{0}: {1}" -f $result.Name, $status)
 }
@@ -316,6 +335,15 @@ if ($ReportPath) {
     Write-Host ("Report: {0}" -f $resolvedReportPath)
 }
 
-if ($FailOnIssues -and $issueCount -gt 0) {
+if (
+    $FailOnIssues -and (
+        $issueCount -gt 0 -or
+        @(
+            $results | Where-Object {
+                -not $_.Available -or $_.ExitCode -ne 0
+            }
+        ).Count -gt 0
+    )
+) {
     exit 1
 }

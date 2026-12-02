@@ -7,15 +7,12 @@ description: >-
 
 # Release Build
 
-Before creating a release with `release.ps1`:
-
-- Run `.\run-linters.ps1 -FailOnIssues` from the repository root.
-- Do not run `release.ps1` if the lint command exits unsuccessfully or reports
-  any issues. Fix the lint findings, rerun the linters, and proceed only after
-  a clean result.
-- Confirm the Git worktree is clean before starting. `release.ps1` updates the
-  application version, builds the executable, commits and tags the release,
-  pushes the tag, and creates a GitHub release. Do not commit or discard
-  unrelated worktree changes to bypass this prerequisite.
-- When the lint gate passes and the worktree is clean, run
-  `.\release.ps1 -Version <major.minor.patch>`.
+- Confirm the Git worktree is clean before starting. `release.ps1` verifies
+  this and runs `run-linters.ps1 -FailOnIssues` before changing the application
+  version or building. Do not commit or discard unrelated worktree changes to
+  bypass this prerequisite.
+- If linting fails, fix the findings and rerun the release command only after
+  the lint checks pass.
+- Run `.\release.ps1 -Version <major.minor.patch>`. It updates the application
+  version, builds the executable, commits and tags the release, pushes the tag,
+  and creates a GitHub release.

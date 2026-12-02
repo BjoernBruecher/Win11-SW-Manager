@@ -7,6 +7,8 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $versionFile = Join-Path $projectRoot "src\version.py"
+$readmeFile = Join-Path $projectRoot "README.md"
+$lintScript = Join-Path $projectRoot "run-linters.ps1"
 $buildScript = Join-Path $projectRoot "build_exe.ps1"
 $executablePath = Join-Path $projectRoot "dist\Win11-SW-Manager.exe"
 $checksumPath = "$executablePath.sha256"
@@ -18,11 +20,21 @@ if (
 ) {
     throw "Could not read the current four-part APP_VERSION from $versionFile"
 }
-
 $currentMajor = [int]$Matches[1]
 $currentMinor = [int]$Matches[2]
 $currentPatch = [int]$Matches[3]
 $currentCommit = [int]$Matches[4]
+
+if (-not (Test-Path -LiteralPath $readmeFile -PathType Leaf)) {
+    throw "README file not found: $readmeFile"
+}
+$originalReadmeContent = [System.IO.File]::ReadAllText($readmeFile)
+if (
+    $originalReadmeContent -notmatch
+    '(?m)^\[!\[Latest Release[^\r\n]*'
+) {
+    throw "Could not find the Latest Release badge in $readmeFile"
+}
 $currentVersion = "$currentMajor.$currentMinor.$currentPatch.$currentCommit"
 Write-Host "Current version: $currentVersion"
 
@@ -85,6 +97,10 @@ if (-not (Test-Path -LiteralPath $buildScript -PathType Leaf)) {
     throw "Build script not found: $buildScript"
 }
 
+if (-not (Test-Path -LiteralPath $lintScript -PathType Leaf)) {
+    throw "Lint script not found: $lintScript"
+}
+
 Push-Location -LiteralPath $projectRoot
 try {
     $repositoryRoot = (& git rev-parse --show-toplevel).Trim()
@@ -101,6 +117,23 @@ try {
     }
     if ($worktreeStatus) {
         throw "Commit or stash all existing changes before creating a release."
+    }
+
+    Write-Host "Running linters before release build..."
+    $powerShellExecutableName = if ($PSVersionTable.PSEdition -eq "Core") {
+        "pwsh.exe"
+    }
+    else {
+        "powershell.exe"
+    }
+    $powerShellExecutable = Join-Path $PSHOME $powerShellExecutableName
+    if (-not (Test-Path -LiteralPath $powerShellExecutable -PathType Leaf)) {
+        throw "PowerShell executable not found: $powerShellExecutable"
+    }
+    & $powerShellExecutable -NoProfile -File $lintScript `
+        -PythonCommand $PythonCommand -FailOnIssues
+    if ($LASTEXITCODE -ne 0) {
+        throw "Lint checks failed. Fix all reported issues before creating a release."
     }
 
     $currentCommitCount = (& git rev-list --count HEAD).Trim()
@@ -130,10 +163,18 @@ try {
     $updatedVersionContent = $originalVersionContent -replace `
         '(?m)^APP_VERSION = "[^"]+"\r?$',
         "APP_VERSION = `"$appVersion`""
+    $updatedReadmeContent = $originalReadmeContent -replace `
+        '(?m)^\[!\[Latest Release[^\r\n]*',
+        "[![Latest Release](https://img.shields.io/badge/Latest%20Release-v$appVersion-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)"
     $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText(
         $versionFile,
         $updatedVersionContent,
+        $utf8WithoutBom
+    )
+    [System.IO.File]::WriteAllText(
+        $readmeFile,
+        $updatedReadmeContent,
         $utf8WithoutBom
     )
 
@@ -159,10 +200,15 @@ try {
             $originalVersionContent,
             $utf8WithoutBom
         )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $originalReadmeContent,
+            $utf8WithoutBom
+        )
         throw
     }
 
-    & git add -- "src/version.py"
+    & git add -- "src/version.py" "README.md"
     if ($LASTEXITCODE -ne 0) {
         throw "Could not stage the application version change."
     }
