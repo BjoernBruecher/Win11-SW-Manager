@@ -14,6 +14,25 @@ def configure_style(root: tk.Tk) -> None:
         background="#121d31"
     )
     style.configure(
+        "Inventory.TNotebook",
+        background="#0b1120",
+        borderwidth=0,
+        tabmargins=(0, 0, 8, 0)
+    )
+    style.configure(
+        "Inventory.TNotebook.Tab",
+        background="#121d31",
+        foreground="#95a7c7",
+        borderwidth=0,
+        padding=(16, 9),
+        font=("Segoe UI", 9, "bold")
+    )
+    style.map(
+        "Inventory.TNotebook.Tab",
+        background=[("selected", "#253858"), ("active", "#202f49")],
+        foreground=[("selected", "#f1f5ff"), ("active", "#e5efff")]
+    )
+    style.configure(
         "Header.TLabel",
         background="#0b1120",
         foreground="#f1f5ff",

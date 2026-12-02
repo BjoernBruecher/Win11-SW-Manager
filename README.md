@@ -2,7 +2,7 @@
 
 [![Latest Release](https://img.shields.io/badge/Latest%20Release-v0.9.13.36-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases/latest)
 
-A small Windows utility for overview and management of installed programs on Windows 11.
+A small Windows utility for overview and management of installed applications and device drivers on Windows 11.
 
 ## Download
 
@@ -20,8 +20,9 @@ if ($actual -ne $expected) { throw "SHA-256 checksum mismatch" }
 
 ## Overview
 
-This project reads installed applications from the Windows registry, displays them in a clear GUI, and allows you to:
+This project reads installed applications from the Windows registry and installed Plug and Play device drivers from Windows, displaying them in separate GUI tabs. It allows you to:
 
+- View installed applications in the **Applications** tab and device drivers in the **Drivers** tab
 - Search for programs by name or vendor
 - Sort by any table column by clicking its heading
 - View the program name, version, publisher, installation date, and estimated size
@@ -38,6 +39,7 @@ This project reads installed applications from the Windows registry, displays th
 - Export the program list as JSON
 - Import a previously exported JSON file
 - Uninstall selected programs with per-program confirmation and safety checks; no batch-wide confirmation dialog
+- Remove selected third-party driver packages with per-driver confirmation; Windows is not instructed to force removal of a package that is in use
 - Allow only one application instance across Windows sessions
 - Select German (DE), English (US), French (FR), or Italian (IT) using the radio buttons
 - Show the application icon in the window and packaged executable, for use on shortcuts
@@ -55,6 +57,9 @@ This project reads installed applications from the Windows registry, displays th
   - `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
   - `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`
   - `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
+- Lists installed Plug and Play drivers from the Windows `Win32_PnPSignedDriver` inventory
+- Offers official update-check links for Intel, NVIDIA, AMD, Microsoft, Surface, Realtek, HP, ASUS, Dell, Cisco, Lenovo, Sierra Wireless, Synaptics, ELAN, Wacom, Dolby, CrowdStrike, Fingerprint Cards, and Palo Alto Networks driver rows
+- Allows driver package removal for OEM `oem*.inf` packages; inbox drivers are listed but cannot be removed through the application
 - Real-time filtering through the search field
 - Total count of visible and available programs
 - A modern dark dashboard with a rounded search field, cards, and table panels, plus pill-shaped controls
@@ -149,6 +154,7 @@ GitHub CLI (`gh`), and an authenticated GitHub CLI session.
 - On Windows startup, the interface selects the supported language matching the first language in the user's Windows language list. If it is unsupported or unavailable, English (US) is selected; the radio buttons can be used to change it.
 - Version status uses the configured winget sources and exact application-name matching. Matching programs at their latest version show a green **Latest** indicator; programs with an available update show an orange, clickable **↑ latest-version** value in the table. After an update installer downloads successfully, its version is shown in blue under **Update status**. Select one or more updateable programs to download their installers to the Downloads folder; no more than two downloads run at the same time. The GUI shows byte-level transfer progress with a centered percentage when the server provides the download size, and an animated progress bar when it does not. Downloaded installers are not run automatically. Unmatched programs remain blank. Version lookup runs in the background, and installed programs still load if winget or its sources are unavailable. Winget source agreements must already be accepted; the application does not accept them automatically.
 - Winget may send installed application names to its configured sources during lookup.
+- Driver update links open the relevant official support page for supported driver vendors. The vendor pages determine whether a newer driver applies; the application does not guess a latest version or install driver updates.
 - The interface translations are stored in UTF-8 JSON files under `src/locales/`. Keep the keys and `{placeholders}` consistent between languages.
 - Import and export dialogs suggest a JSON filename in the currently selected language.
 - Installation dates and estimated sizes are read from the registry when available. Size values are estimates reported by each installer.

@@ -3,7 +3,7 @@
 import ctypes
 import json
 import logging
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired
 import threading
 import tkinter as tk
 import webbrowser
@@ -25,13 +25,15 @@ from .program_downloads import (
     download_installer
 )
 from .program_icons import get_program_icon_ppm
+from .driver_repository import DriverRepository
 from .program_repository import ProgramRepository
 from .program_uninstaller import ProgramUninstaller
 from .program_versions import (
     ProgramVersionLookupError,
     get_download_url,
     get_latest_version_details,
-    has_safe_download_link
+    has_safe_download_link,
+    is_safe_download_url
 )
 from .single_instance import (
     acquire_application_mutex,
@@ -67,6 +69,7 @@ class SoftwareManager:
         """Create services and view, then start the initial inventory scan."""
         self.root: tk.Tk = root
         self.repository: ProgramRepository = ProgramRepository()
+        self.driver_repository: DriverRepository = DriverRepository()
         self.uninstaller: ProgramUninstaller = ProgramUninstaller()
         self.busy: bool = False
         self.downloads_in_progress: bool = False
@@ -77,7 +80,8 @@ class SoftwareManager:
             on_export=self.export_json,
             on_import=self.import_json,
             on_uninstall=self.uninstall_selected,
-            on_download_update=self.download_selected_updates
+            on_download_update=self.download_selected_updates,
+            on_open_driver_support=self.open_driver_support_page
         )
         self._initial_refresh_id: Optional[str] = self.root.after(
             100, self._start_initial_refresh
@@ -119,6 +123,24 @@ class SoftwareManager:
                 self._text("update_browser_error")
             )
 
+    def open_driver_support_page(self, url: str) -> None:
+        """Open an official driver support page after validating its URL."""
+        if not is_safe_download_url(url):
+            messagebox.showerror(
+                self._text("status_error"),
+                self._text("driver_browser_error")
+            )
+            return
+        try:
+            opened: bool = webbrowser.open(url)
+        except (OSError, webbrowser.Error):
+            opened = False
+        if not opened:
+            messagebox.showerror(
+                self._text("status_error"),
+                self._text("driver_browser_error")
+            )
+
     def _start_initial_refresh(self) -> None:
         """Start the initial scan after the main window has rendered."""
         self._initial_refresh_id = None
@@ -145,7 +167,7 @@ class SoftwareManager:
         ).start()
 
     def _refresh_worker(self) -> None:
-        """Read registry data and dispatch the result to the UI thread."""
+        """Read both inventories and dispatch their results to the UI thread."""
         try:
             programs: List[Dict[str, Any]] = self.repository.load_programs()
             icon_data: Dict[str, bytes | None] = self._load_program_icons(programs)
@@ -155,9 +177,22 @@ class SoftwareManager:
             error = str(exc)
         else:
             error = None
+        try:
+            drivers = self.driver_repository.load_drivers()
+        except (OSError, ValueError, RuntimeError, TimeoutExpired) as exc:
+            drivers: List[Dict[str, Any]] = []
+            driver_error: Optional[str] = str(exc)
+        else:
+            driver_error = None
 
         self.root.after(
-            0, self._finish_refresh, programs, icon_data, error
+            0,
+            self._finish_refresh,
+            programs,
+            icon_data,
+            error,
+            drivers,
+            driver_error
         )
 
     @staticmethod
@@ -180,36 +215,43 @@ class SoftwareManager:
         self,
         programs: List[Dict[str, Any]],
         icon_data: Dict[str, Optional[bytes]],
-        error: Optional[str]
+        error: Optional[str],
+        drivers: List[Dict[str, Any]],
+        driver_error: Optional[str]
     ) -> None:
-        """Update widgets after the background program scan finishes."""
+        """Update both inventory tabs after their background scans finish."""
         self.busy = False
         if error:
             self.view.hide_list_progress()
             self.view.set_status("status_error")
             messagebox.showerror(self._text("status_error"), error)
-            return
-
-        program_images: Dict[str, tk.PhotoImage] = {}
-        for icon_path, image_data in icon_data.items():
-            if not image_data:
-                continue
+        else:
+            program_images: Dict[str, tk.PhotoImage] = {}
+            for icon_path, image_data in icon_data.items():
+                if not image_data:
+                    continue
+                try:
+                    program_images[icon_path] = tk.PhotoImage(
+                        master=self.root,
+                        data=image_data
+                    )
+                except tk.TclError:
+                    continue
+            self.view.show_list_progress(
+                mode="determinate", maximum=len(programs)
+            )
             try:
-                program_images[icon_path] = tk.PhotoImage(
-                    master=self.root,
-                    data=image_data
-                )
-            except tk.TclError:
-                continue
-        self.view.show_list_progress(
-            mode="determinate", maximum=len(programs)
-        )
-        try:
-            self.view.set_programs(programs, program_images)
-        finally:
-            self.view.hide_list_progress()
-        self.view.set_status("status_refreshed")
-        self._start_latest_version_lookup(programs)
+                self.view.set_programs(programs, program_images)
+            finally:
+                self.view.hide_list_progress()
+            self.view.set_status("status_refreshed")
+            self._start_latest_version_lookup(programs)
+        self.view.set_drivers(drivers)
+        if driver_error:
+            messagebox.showerror(
+                self._text("status_error"),
+                self._text("driver_inventory_error", error=driver_error)
+            )
 
     def _start_latest_version_lookup(
         self, programs: List[Dict[str, Any]]
@@ -746,9 +788,21 @@ class SoftwareManager:
     def uninstall_one(self, program: Dict[str, Any]) -> bool:
         """Confirm and safely run one program's uninstall command."""
         name = program["name"]
+        is_driver = bool(program.get("driver"))
+        confirmation = (
+            self._text(
+                "driver_confirm_message",
+                inf=program.get("inf_name", ""),
+                name=name
+            )
+            if is_driver
+            else self._text("single_confirm_message", name=name)
+        )
         confirm: bool = messagebox.askyesno(
-            self._text("single_confirm_title"),
-            self._text("single_confirm_message", name=name)
+            self._text(
+                "driver_confirm_title" if is_driver else "single_confirm_title"
+            ),
+            confirmation
         )
         if not confirm:
             return False

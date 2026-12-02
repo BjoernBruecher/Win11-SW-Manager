@@ -1,7 +1,10 @@
 """Tkinter presentation layer for the Windows software manager."""
 
+# pylint: disable=too-many-lines
+
 import sys
 import tkinter as tk
+from dataclasses import dataclass, field
 from pathlib import Path
 from tkinter import ttk
 from typing import (
@@ -54,8 +57,18 @@ class _InterfaceWidgets(NamedTuple):
     """Widgets returned together by the interface builder."""
 
     tree: ttk.Treeview
+    driver_tree: ttk.Treeview
+    notebook: ttk.Notebook
     status: ttk.Label
     list_progress: ttk.Progressbar
+
+
+@dataclass
+class _DriverInventory:
+    """Keep the original and filtered driver rows together."""
+
+    programs: List[Dict[str, Any]] = field(default_factory=list)
+    filtered: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class SoftwareManagerView:
@@ -78,12 +91,14 @@ class SoftwareManagerView:
         on_import: Callable[[], None],
         on_uninstall: Callable[[], None],
         *,
-        on_download_update: Callable[[], None]
+        on_download_update: Callable[[], None],
+        on_open_driver_support: Callable[[str], None]
     ) -> None:
         """Create the window, controls, and empty program table."""
         self.root: tk.Tk = root
         self.programs: List[Dict[str, Any]] = []
         self.filtered: List[Dict[str, Any]] = []
+        self._driver_inventory = _DriverInventory()
         self.downloads_in_progress: bool = False
         self.program_icons: Dict[str, tk.PhotoImage] = {}
         self.widgets: Dict[str, Dict[str, Any]] = {
@@ -92,6 +107,10 @@ class SoftwareManagerView:
             "action_buttons": {},
             "icons": {},
             "status_cells": {},
+            "driver_status_cells": {},
+            "callbacks": {
+                "open_driver_support": on_open_driver_support
+            },
             "footer": {}
         }
         self.variables: Dict[str, tk.StringVar] = {
@@ -139,6 +158,7 @@ class SoftwareManagerView:
             )
         )
         self._update_sort_indicators("name", False)
+        self._update_driver_sort_indicators("name", False)
         self.tree.bind(
             "<Button-1>",
             lambda event: open_status_link(
@@ -159,6 +179,16 @@ class SoftwareManagerView:
     def tree(self) -> ttk.Treeview:
         """Return the program table widget."""
         return self._interface_widgets.tree
+
+    @property
+    def _driver_tree(self) -> ttk.Treeview:
+        """Return the driver table widget."""
+        return self._interface_widgets.driver_tree
+
+    @property
+    def _notebook(self) -> ttk.Notebook:
+        """Return the inventory tabs."""
+        return self._interface_widgets.notebook
 
     @property
     def status(self) -> ttk.Label:
@@ -203,7 +233,9 @@ class SoftwareManagerView:
         on_uninstall: Callable[[], None],
         *,
         on_download_update: Callable[[], None]
-    ) -> Tuple[ttk.Treeview, ttk.Label, ttk.Progressbar]:
+    ) -> Tuple[
+        ttk.Treeview, ttk.Treeview, ttk.Notebook, ttk.Label, ttk.Progressbar
+    ]:
         """Build the branded header, action bar, table, and footer."""
         self.root.configure(bg="#0b1120")
         header = ttk.Frame(self.root, padding=(22, 18, 22, 13))
@@ -251,22 +283,6 @@ class SoftwareManagerView:
         )
         toolbar_panel.pack(fill="x", padx=18)
         toolbar = toolbar_panel.content
-        self.action_buttons["tab_apps"] = RoundedButton(
-            toolbar,
-            text=self._text("tab_apps"),
-            style=RoundedButtonStyle(
-                background="#253858",
-                foreground="#e5efff",
-                hover_background="#253858",
-                border="#344c70",
-                canvas_background="#121d31",
-                font=("Segoe UI", 9, "bold"),
-                padx=12,
-                pady=8,
-                radius=10
-            )
-        )
-        self.action_buttons["tab_apps"].pack(side="left", padx=(0, 8))
         self._create_toolbar_buttons(
             toolbar, on_refresh, on_export, on_import
         )
@@ -277,8 +293,33 @@ class SoftwareManagerView:
         )
         content = ttk.Frame(self.root, padding=(18, 11, 18, 0))
         content.pack(fill="both", expand=True)
-        table_card = RoundedPanel(
-            content,
+        notebook = ttk.Notebook(content, style="Inventory.TNotebook")
+        notebook.pack(fill="both", expand=True)
+        applications_tab = ttk.Frame(notebook, style="TFrame")
+        drivers_tab = ttk.Frame(notebook, style="TFrame")
+        notebook.add(applications_tab, text=self._text("tab_apps"))
+        notebook.add(drivers_tab, text=self._text("tab_drivers"))
+        self.widgets["tabs"] = {
+            "applications": applications_tab,
+            "drivers": drivers_tab
+        }
+        applications_card = self._create_table_card(applications_tab)
+        drivers_card = self._create_table_card(drivers_tab)
+        tree = self._create_table(applications_card, "application")
+        driver_tree = self._create_table(drivers_card, "driver")
+        self.widgets["tables"] = {
+            "applications": tree,
+            "drivers": driver_tree
+        }
+        driver_tree.bind("<<TreeviewSelect>>", self.update_selection_count)
+        notebook.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        return tree, driver_tree, notebook, status, list_progress
+
+    @staticmethod
+    def _create_table_card(parent: tk.Misc) -> tk.Misc:
+        """Place a square-edged Treeview inside the shared rounded table frame."""
+        card = RoundedPanel(
+            parent,
             RoundedPanelStyle(
                 fill="#121d31",
                 background="#0b1120",
@@ -287,9 +328,8 @@ class SoftwareManagerView:
                 inset=7
             )
         )
-        table_card.pack(fill="both", expand=True)
-        tree = self._create_table(table_card.content)
-        return tree, status, list_progress
+        card.pack(fill="both", expand=True, pady=(8, 0))
+        return card.content
 
     def _create_summary_cards(self, parent: tk.Misc) -> None:
         """Create the four live inventory and selection counters."""
@@ -380,7 +420,7 @@ class SoftwareManagerView:
             highlightthickness=0,
             font=("Segoe UI", 10)
         ).pack(padx=8, pady=5)
-        self.search.trace_add("write", self._filter_programs)
+        self.search.trace_add("write", self._filter_active_inventory)
 
     def _create_language_selector(self, parent: tk.Misc) -> None:
         """Add a rounded radio option for each supported locale."""
@@ -415,10 +455,21 @@ class SoftwareManagerView:
             label.config(text=self._text(key))
         for key, button in self.action_buttons.items():
             button.set_text(self._text(key))
+        self._notebook.tab(
+            self.widgets["tabs"]["applications"],
+            text=self._text("tab_apps")
+        )
+        self._notebook.tab(
+            self.widgets["tabs"]["drivers"],
+            text=self._text("tab_drivers")
+        )
         self.root.title(self._text("window_title"))
         column, reverse = self._active_sort()
         self._update_sort_indicators(column, reverse)
-        self._populate_program_table(self.selected_programs())
+        driver_column, driver_reverse = self._active_driver_sort()
+        self._update_driver_sort_indicators(driver_column, driver_reverse)
+        self._populate_program_table(self._selected_applications())
+        self._populate_driver_table(self._selected_drivers())
         self.status.config(
             text=self._text(
                 self.status_key,
@@ -426,6 +477,7 @@ class SoftwareManagerView:
             )
         )
         self._refresh_update_notice()
+        self._on_tab_changed()
 
     def set_update_available(
         self, version: str, on_open_release: Callable[[], None]
@@ -455,19 +507,43 @@ class SoftwareManagerView:
             on_open_release()
         return "break"
 
-    def _create_table(self, parent: tk.Misc) -> ttk.Treeview:
+    def _create_table(
+        self, parent: tk.Misc, table_kind: str = "application"
+    ) -> ttk.Treeview:
         """Create the sortable table and its vertical scrollbar."""
         columns = tuple(self.COLUMN_TITLES)
+        is_driver_table = table_kind == "driver"
+        status_cells: Dict[str, ttk.Label] = (
+            self.widgets["driver_status_cells"]
+            if is_driver_table
+            else self.widgets["status_cells"]
+        )
+        title_keys = (
+            {
+                "name": "driver_column_name",
+                "version": "column_version",
+                "publisher": "driver_column_publisher",
+                "install_date": "driver_column_date",
+                "estimated_size": "driver_column_inf",
+                "update_status": "column_update_status"
+            }
+            if is_driver_table else self.COLUMN_TITLES
+        )
         tree = ttk.Treeview(
             parent, columns=columns, show="tree headings",
             selectmode="extended"
         )
         tree.heading("#0", text="")
-        for column, title in self.COLUMN_TITLES.items():
+        for column, _title in title_keys.items():
+            sort_command = (
+                (lambda selected=column: self._sort_drivers(selected))
+                if is_driver_table
+                else (lambda selected=column: self._sort_programs(selected))
+            )
             tree.heading(
                 column,
-                text=title,
-                command=lambda selected=column: self._sort_programs(selected)
+                text="",
+                command=sort_command
             )
         tree.column(
             "#0", width=42, minwidth=42, stretch=False, anchor="center"
@@ -482,15 +558,15 @@ class SoftwareManagerView:
             "estimated_size", width=105, minwidth=85, anchor="e"
         )
         tree.column("update_status", width=120, minwidth=100)
-        tree.bind("<<TreeviewSelect>>", self.update_selection_count)
+        if not is_driver_table:
+            tree.bind("<<TreeviewSelect>>", self.update_selection_count)
 
         scrollbar = ttk.Scrollbar(
             parent,
             orient="vertical",
-            command=self._scroll_treeview,
+            command=tree.yview,
             style="Vertical.TScrollbar"
         )
-        status_cells = self.widgets["status_cells"]
         tree.configure(
             yscrollcommand=lambda first, last: set_table_scroll(
                 scrollbar, tree, status_cells, str(first), str(last)
@@ -675,6 +751,196 @@ class SoftwareManagerView:
         self.program_icons = program_icons
         self._filter_programs()
 
+    def set_drivers(self, drivers: List[Dict[str, Any]]) -> None:
+        """Replace the installed device-driver inventory."""
+        self._driver_inventory.programs = drivers
+        self._filter_drivers()
+
+    def _driver_tab_active(self) -> bool:
+        if not hasattr(self, "_interface_widgets") or not hasattr(
+            self._interface_widgets, "notebook"
+        ):
+            return False
+        return (
+            self._notebook.select()
+            == str(self.widgets["tabs"]["drivers"])
+        )
+
+    def _on_tab_changed(self, _event: Optional[tk.Event] = None) -> None:
+        """Switch the shared toolbar and counters to the active inventory."""
+        if not hasattr(self, "_interface_widgets"):
+            return
+        drivers_active = self._driver_tab_active()
+        self.labels["summary_installed"].config(
+            text=self._text(
+                "summary_drivers" if drivers_active else "summary_installed"
+            )
+        )
+        self.action_buttons["uninstall_button"].set_text(
+            self._text(
+                "uninstall_drivers" if drivers_active else "uninstall_button"
+            )
+        )
+        self._filter_active_inventory()
+
+    def _filter_active_inventory(self, *_: object) -> None:
+        """Filter whichever inventory tab is currently visible."""
+        if not hasattr(self, "_interface_widgets"):
+            return
+        if self._driver_tab_active():
+            self._filter_drivers()
+        else:
+            self._filter_programs()
+
+    def _filter_drivers(self) -> None:
+        term = self.search.get().casefold()
+        self._driver_inventory.filtered = [
+            driver for driver in self._driver_inventory.programs
+            if any(
+                term in str(driver.get(key, "")).casefold()
+                for key in ("name", "publisher", "inf_name", "update_status")
+            )
+        ]
+        self._sort_filtered_drivers()
+        self._populate_driver_table()
+
+    def _sort_drivers(self, column: str) -> None:
+        active_column, active_reverse = self._active_driver_sort()
+        reverse = not active_reverse if active_column == column else False
+        selected = self._selected_drivers()
+        self._sort_filtered_drivers(column, reverse)
+        self._populate_driver_table(selected)
+        self._update_driver_sort_indicators(column, reverse)
+
+    def _active_driver_sort(self) -> Tuple[str, bool]:
+        for column in self.COLUMN_TITLES:
+            title = self._driver_tree.heading(column, "text")
+            if title.endswith(" ▲"):
+                return column, False
+            if title.endswith(" ▼"):
+                return column, True
+        return "name", False
+
+    def _sort_filtered_drivers(
+        self,
+        column: Optional[str] = None,
+        reverse: Optional[bool] = None
+    ) -> None:
+        if column is None or reverse is None:
+            column, reverse = self._active_driver_sort()
+        sortable: List[Tuple[SortValue, Dict[str, Any]]] = []
+        missing: List[Dict[str, Any]] = []
+        for driver in self._driver_inventory.filtered:
+            value = (
+                str(driver.get(
+                    "inf_name" if column == "estimated_size"
+                    else "update_status", ""
+                )).casefold() or None
+                if column in ("estimated_size", "update_status")
+                else program_sort_value(driver, column)
+            )
+            if value is None:
+                missing.append(driver)
+            else:
+                sortable.append((value, driver))
+        sortable.sort(key=lambda item: item[0], reverse=reverse)
+        self._driver_inventory.filtered = [
+            driver for _, driver in sortable
+        ] + missing
+
+    def _populate_driver_table(
+        self, selected_drivers: Sequence[Dict[str, Any]] = ()
+    ) -> None:
+        """Render filtered device drivers using the shared table structure."""
+        for label in self.widgets["driver_status_cells"].values():
+            label.destroy()
+        self.widgets["driver_status_cells"].clear()
+        selected_ids = {id(driver) for driver in selected_drivers}
+        self._driver_tree.delete(*self._driver_tree.get_children())
+        for index, driver in enumerate(self._driver_inventory.filtered):
+            self._driver_tree.insert(
+                "",
+                "end",
+                iid=str(index),
+                text="",
+                image=self.widgets["icons"].get(
+                    "default_program", ""
+                ),
+                values=(
+                    driver["name"],
+                    driver.get("version", ""),
+                    driver.get("publisher", ""),
+                    format_install_date(
+                        driver.get("install_date"), self.language.get()
+                    ),
+                    driver.get("inf_name", ""),
+                    ""
+                )
+            )
+            update_url = str(driver.get("update_url", "")).strip()
+            vendor = str(driver.get("update_vendor", "")).strip()
+            if update_url and vendor:
+                create_status_cell(
+                    self._driver_tree,
+                    self.widgets["driver_status_cells"],
+                    str(index),
+                    self._text("driver_update_status", vendor=vendor),
+                    "#60a5fa",
+                    on_activate=lambda item_id, url=update_url: (
+                        self._open_driver_update_page(item_id, url)
+                    )
+                )
+            if id(driver) in selected_ids:
+                self._driver_tree.selection_add(str(index))
+        self.root.after_idle(
+            position_status_cells,
+            self._driver_tree,
+            self.widgets["driver_status_cells"]
+        )
+        if self._driver_tab_active():
+            self.summary_values["installed"].config(
+                text=str(len(self._driver_inventory.programs))
+            )
+            self.summary_values["visible"].config(
+                text=str(len(self._driver_inventory.filtered))
+            )
+            publishers = {
+                str(driver.get("publisher", "")).strip().casefold()
+                for driver in self._driver_inventory.programs
+                if str(driver.get("publisher", "")).strip()
+            }
+            self.summary_values["publishers"].config(
+                text=str(len(publishers))
+            )
+            self.update_selection_count()
+
+    def _update_driver_sort_indicators(
+        self, column: str, reverse: bool
+    ) -> None:
+        title_keys = {
+            "name": "driver_column_name",
+            "version": "column_version",
+            "publisher": "driver_column_publisher",
+            "install_date": "driver_column_date",
+            "estimated_size": "driver_column_inf",
+            "update_status": "column_update_status"
+        }
+        for heading_column, title_key in title_keys.items():
+            indicator = ""
+            if heading_column == column:
+                indicator = " ▼" if reverse else " ▲"
+            self._driver_tree.heading(
+                heading_column,
+                text=self._text(title_key) + indicator
+            )
+
+    def _open_driver_update_page(self, item_id: str, url: str) -> None:
+        """Select a driver and open its official vendor update page."""
+        self._driver_tree.selection_set(item_id)
+        self._driver_tree.focus(item_id)
+        self.update_selection_count()
+        self.widgets["callbacks"]["open_driver_support"](url)
+
     def set_latest_versions(
         self,
         versions: List[str],
@@ -684,7 +950,7 @@ class SoftwareManagerView:
         download_urls: Optional[List[str]] = None
     ) -> None:
         """Update version metadata while preserving the active table state."""
-        selected = self.selected_programs()
+        selected = self._selected_applications()
         ids = package_ids or []
         update_flags = updates or []
         urls = download_urls or []
@@ -825,10 +1091,23 @@ class SoftwareManagerView:
         return yview(*args)
 
     def selected_programs(self) -> List[Dict[str, Any]]:
-        """Return the program records selected in the visible table."""
+        """Return records selected in the currently visible inventory."""
+        if self._driver_tab_active():
+            return self._selected_drivers()
+        return self._selected_applications()
+
+    def _selected_applications(self) -> List[Dict[str, Any]]:
+        """Return application records selected in the applications table."""
         return [
             self.filtered[int(item_id)]
             for item_id in self.tree.selection()
+        ]
+
+    def _selected_drivers(self) -> List[Dict[str, Any]]:
+        """Return driver records selected in the drivers table."""
+        return [
+            self._driver_inventory.filtered[int(item_id)]
+            for item_id in self._driver_tree.selection()
         ]
 
     def _filter_programs(self, *_: object) -> None:
@@ -846,7 +1125,7 @@ class SoftwareManagerView:
         """Sort visible programs by a column and toggle its direction."""
         active_column, active_reverse = self._active_sort()
         reverse = not active_reverse if active_column == column else False
-        selected = self.selected_programs()
+        selected = self._selected_applications()
         self._sort_filtered_programs(column, reverse)
         self._populate_program_table(selected)
         self._update_sort_indicators(column, reverse)
@@ -945,10 +1224,11 @@ class SoftwareManagerView:
                 self.list_progress.configure(value=index + 1)
                 if index % 10 == 0 or index + 1 == total:
                     self.root.update_idletasks()
-        update_program_stats(
-            self.programs, self.filtered, self.summary_values
-        )
-        self.update_selection_count()
+        if not self._driver_tab_active():
+            update_program_stats(
+                self.programs, self.filtered, self.summary_values
+            )
+            self.update_selection_count()
         self.root.after_idle(position_status_cells, self.tree,
                              self.widgets["status_cells"])
 
@@ -974,10 +1254,16 @@ class SoftwareManagerView:
         self.summary_values["selected"].config(text=str(len(tree.selection())))
         selected = self.selected_programs()
         self.action_buttons["download_update"].set_enabled(
-            not self.downloads_in_progress
+            not self._driver_tab_active()
+            and not self.downloads_in_progress
             and any(has_safe_download_link(program) for program in selected)
         )
-        position_status_cells(self.tree, self.widgets["status_cells"])
+        if not self._driver_tab_active():
+            position_status_cells(self.tree, self.widgets["status_cells"])
+        else:
+            position_status_cells(
+                self._driver_tree, self.widgets["driver_status_cells"]
+            )
 
     def set_downloads_in_progress(self, in_progress: bool) -> None:
         """Disable batch download actions while selected updates are running."""
@@ -992,9 +1278,11 @@ class SoftwareManagerView:
         self._populate_program_table(self.selected_programs())
 
     def _select_all(self) -> None:
-        """Select all programs currently shown in the table."""
-        self.tree.selection_set(self.tree.get_children())
+        """Select all rows in the currently visible inventory."""
+        tree = self._driver_tree if self._driver_tab_active() else self.tree
+        tree.selection_set(tree.get_children())
 
     def _clear_selection(self) -> None:
-        """Clear the current table selection."""
-        self.tree.selection_remove(self.tree.selection())
+        """Clear the current inventory's table selection."""
+        tree = self._driver_tree if self._driver_tab_active() else self.tree
+        tree.selection_remove(tree.selection())

@@ -91,6 +91,37 @@ class SoftwareManagerTests(unittest.TestCase):
             "Win11-SW-Manager/releases/latest"
         )
 
+    @patch("src.software_manager.webbrowser.open", return_value=True)
+    def test_driver_update_link_opens_the_vendor_page(
+        self, open_browser: Mock
+    ) -> None:
+        """Open an official vendor page when a driver link is activated."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.view = SimpleNamespace(
+            language=SimpleNamespace(get=lambda: "US")
+        )
+        url = "https://www.intel.com/content/www/us/en/support/detect.html"
+
+        manager.open_driver_support_page(url)
+
+        open_browser.assert_called_once_with(url)
+
+    @patch("src.software_manager.messagebox.showerror")
+    @patch("src.software_manager.webbrowser.open")
+    def test_driver_update_link_rejects_non_web_urls(
+        self, open_browser: Mock, show_error: Mock
+    ) -> None:
+        """Reject a driver status link that is not an HTTP(S) URL."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.view = SimpleNamespace(
+            language=SimpleNamespace(get=lambda: "US")
+        )
+
+        manager.open_driver_support_page("file:///C:/Windows")
+
+        open_browser.assert_not_called()
+        show_error.assert_called_once()
+
     @patch("src.software_manager.get_download_url")
     @patch("src.software_manager.get_latest_version_details")
     def test_versions_are_dispatched_before_download_link_lookups(
