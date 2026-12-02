@@ -136,11 +136,11 @@ example `1.0.0`. The script prints the current version as a reference and
 rejects a lower or malformed version prefix. If `-Version` is omitted, the
 script prompts for it. The script sets the fourth number to the total Git
 commit count at the release commit, updates the README release badge, and
-commits both changes before building the executable. After a successful build,
-it calculates the executable's SHA-256 checksum, creates and pushes the
-matching tag, and publishes a GitHub release with the executable and checksum
-file attached. It requires Git, PyInstaller, GitHub CLI (`gh`), and an
-authenticated GitHub CLI session.
+commits and pushes both changes to the current branch before building the
+executable. After a successful build, it calculates the executable's SHA-256
+checksum, creates and pushes the matching tag, and publishes a GitHub release
+with the executable and checksum file attached. It requires Git, PyInstaller,
+GitHub CLI (`gh`), and an authenticated GitHub CLI session.
 
 ## Usage notes
 

@@ -105,6 +105,11 @@ try {
         throw "Commit or stash all existing changes before creating a release."
     }
 
+    $currentBranch = (& git branch --show-current).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($currentBranch)) {
+        throw "Run the release script from a named branch so the release source commit can be pushed before building."
+    }
+
     $currentCommitCount = (& git rev-list --count HEAD).Trim()
     if (
         $LASTEXITCODE -ne 0 -or
@@ -189,6 +194,11 @@ try {
     }
     if ([long]$releasedCommitCount -ne $commitNumber) {
         throw "The release commit count changed unexpectedly; version $appVersion does not match HEAD."
+    }
+
+    & git push origin $currentBranch
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not push release source commit $tag to origin/$currentBranch; the executable has not been built."
     }
 
     & $buildScript -PythonCommand $PythonCommand
