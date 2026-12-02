@@ -7,6 +7,7 @@ param(
 $ErrorActionPreference = "Stop"
 $projectRoot = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $versionFile = Join-Path $projectRoot "src\version.py"
+$readmeFile = Join-Path $projectRoot "README.md"
 $buildScript = Join-Path $projectRoot "build_exe.ps1"
 $executablePath = Join-Path $projectRoot "dist\Win11-SW-Manager.exe"
 $checksumPath = "$executablePath.sha256"
@@ -17,6 +18,13 @@ if (
     '(?m)^APP_VERSION = "(\d+)\.(\d+)\.(\d+)\.(\d+)"\r?$'
 ) {
     throw "Could not read the current four-part APP_VERSION from $versionFile"
+}
+if (-not (Test-Path -LiteralPath $readmeFile -PathType Leaf)) {
+    throw "README file not found: $readmeFile"
+}
+$originalReadmeContent = [System.IO.File]::ReadAllText($readmeFile)
+if ($originalReadmeContent -notmatch '(?m)^\[!\[Latest Release[^\r\n]*') {
+    throw "Could not find the Latest Release badge in $readmeFile"
 }
 
 $currentMajor = [int]$Matches[1]
@@ -130,14 +138,23 @@ try {
     $updatedVersionContent = $originalVersionContent -replace `
         '(?m)^APP_VERSION = "[^"]+"\r?$',
         "APP_VERSION = `"$appVersion`""
+    $updatedReadmeContent = $originalReadmeContent -replace `
+        '(?m)^\[!\[Latest Release[^\r\n]*',
+        "[![Latest Release](https://img.shields.io/badge/Latest%20Release-v$appVersion-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)"
     $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText(
-        $versionFile,
-        $updatedVersionContent,
-        $utf8WithoutBom
-    )
 
     try {
+        [System.IO.File]::WriteAllText(
+            $versionFile,
+            $updatedVersionContent,
+            $utf8WithoutBom
+        )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $updatedReadmeContent,
+            $utf8WithoutBom
+        )
+
         & $buildScript -PythonCommand $PythonCommand
         if ($LASTEXITCODE -ne 0) {
             throw "Executable build failed."
@@ -159,10 +176,15 @@ try {
             $originalVersionContent,
             $utf8WithoutBom
         )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $originalReadmeContent,
+            $utf8WithoutBom
+        )
         throw
     }
 
-    & git add -- "src/version.py"
+    & git add -- "src/version.py" "README.md"
     if ($LASTEXITCODE -ne 0) {
         throw "Could not stage the application version change."
     }
