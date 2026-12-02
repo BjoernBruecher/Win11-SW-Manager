@@ -1,3 +1,3 @@
 """Application version information."""
 
-APP_VERSION = "0.9.13.23"
+APP_VERSION = "0.9.13.25"
