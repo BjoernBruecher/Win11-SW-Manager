@@ -34,10 +34,10 @@ This project reads installed applications from the Windows registry, displays th
 - Show the main window before the initial system scan and populate the table afterward
 - See the live number of selected programs marked for uninstall
 - Track progress while reading and updating the program list
-- Track successful uninstallations and remaining programs with a red progress bar and percentage for multi-program uninstalls
+- Track successful uninstallations and remaining programs with a red percentage bar in the main window footer
 - Export the program list as JSON
 - Import a previously exported JSON file
-- Uninstall selected programs with safety checks
+- Uninstall selected programs with per-program confirmation and safety checks; no batch-wide confirmation dialog
 - Allow only one application instance across Windows sessions
 - Select German (DE), English (US), French (FR), or Italian (IT) using the radio buttons
 - Show the application icon in the window and packaged executable, for use on shortcuts
