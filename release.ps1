@@ -113,8 +113,22 @@ try {
     if ($null -ne $currentBranchOutput) {
         $currentBranch = $currentBranchOutput.Trim()
     }
+
+    $defaultBranchRef = & git symbolic-ref --short refs/remotes/origin/HEAD
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($defaultBranchRef)) {
+        throw "Could not determine origin's default branch. Set origin/HEAD to the default branch and retry."
+    }
+    $defaultBranchRef = $defaultBranchRef.Trim()
+    if ($defaultBranchRef -notmatch '^origin/(.+)$') {
+        throw "Unexpected origin default branch reference: $defaultBranchRef"
+    }
+    $defaultBranch = $Matches[1]
+
     if ([string]::IsNullOrWhiteSpace($currentBranch)) {
-        throw "HEAD is detached. Check out a named branch before creating a release."
+        throw "HEAD is detached. Check out the default branch '$defaultBranch' before creating a release."
+    }
+    if ($currentBranch -ne $defaultBranch) {
+        throw "Run the release from the default branch '$defaultBranch'; the current branch is '$currentBranch'."
     }
 
     $currentCommitCount = (& git rev-list --count HEAD).Trim()

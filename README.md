@@ -123,9 +123,9 @@ Generate a JSON report and return a failing exit code when issues are found:
 
 ## Create a release
 
-The application version is defined in `src/version.py`. After committing all
-other changes and ensuring the worktree is clean, create and publish a release
-with:
+The application version is defined in `src/version.py`. From a clean checkout
+of the repository's default branch, after committing all other changes, create
+and publish a release with:
 
 ```powershell
 .\release.ps1 -Version 1.0.0
@@ -136,7 +136,7 @@ example `1.0.0`. The script prints the current version as a reference and
 rejects a lower or malformed version prefix. If `-Version` is omitted, the
 script prompts for it. The script sets the fourth number to the total Git
 commit count at the release commit, updates the README release badge, and
-commits and pushes both changes to the current branch before building the
+commits and pushes both changes to the default branch before building the
 executable. After a successful build, it calculates the executable's SHA-256
 checksum, creates and pushes the matching tag, and publishes a GitHub release
 with the executable and checksum file attached. It requires Git, PyInstaller,
