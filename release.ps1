@@ -105,9 +105,16 @@ try {
         throw "Commit or stash all existing changes before creating a release."
     }
 
-    $currentBranch = (& git branch --show-current).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($currentBranch)) {
-        throw "Run the release script from a named branch so the release source commit can be pushed before building."
+    $currentBranchOutput = & git branch --show-current
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not determine the current Git branch."
+    }
+    $currentBranch = ""
+    if ($null -ne $currentBranchOutput) {
+        $currentBranch = $currentBranchOutput.Trim()
+    }
+    if ([string]::IsNullOrWhiteSpace($currentBranch)) {
+        throw "HEAD is detached. Check out a named branch before creating a release."
     }
 
     $currentCommitCount = (& git rev-list --count HEAD).Trim()
