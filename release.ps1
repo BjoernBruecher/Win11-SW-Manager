@@ -158,21 +158,6 @@ try {
             $updatedReadmeContent,
             $utf8WithoutBom
         )
-
-        & $buildScript -PythonCommand $PythonCommand
-        if ($LASTEXITCODE -ne 0) {
-            throw "Executable build failed."
-        }
-        if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
-            throw "Build completed without producing $executablePath."
-        }
-        $sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        $checksumContent = "$sha256  Win11-SW-Manager.exe$([Environment]::NewLine)"
-        [System.IO.File]::WriteAllText(
-            $checksumPath,
-            $checksumContent,
-            $utf8WithoutBom
-        )
     }
     catch {
         [System.IO.File]::WriteAllText(
@@ -195,7 +180,7 @@ try {
 
     & git commit -m "Release $tag"
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not commit the application version change."
+        throw "Could not commit the application version and README badge changes."
     }
 
     $releasedCommitCount = (& git rev-list --count HEAD).Trim()
@@ -205,6 +190,21 @@ try {
     if ([long]$releasedCommitCount -ne $commitNumber) {
         throw "The release commit count changed unexpectedly; version $appVersion does not match HEAD."
     }
+
+    & $buildScript -PythonCommand $PythonCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw "Executable build failed after release source commit $tag."
+    }
+    if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+        throw "Build completed without producing $executablePath."
+    }
+    $sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $checksumContent = "$sha256  Win11-SW-Manager.exe$([Environment]::NewLine)"
+    [System.IO.File]::WriteAllText(
+        $checksumPath,
+        $checksumContent,
+        $utf8WithoutBom
+    )
 
     & git tag -a $tag -m "Release $tag"
     if ($LASTEXITCODE -ne 0) {
