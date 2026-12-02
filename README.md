@@ -227,7 +227,9 @@ Win11-SW-Manager/
 │       │   └── SKILL.md
 │       ├── rounded-gui/
 │       │   └── SKILL.md
-│       └── update-readme-screenshot/
+│       ├── update-readme-screenshot/
+│       │   └── SKILL.md
+│       └── git-commit-message/
 │           └── SKILL.md
 ├── build_exe.ps1
 ├── release.ps1
