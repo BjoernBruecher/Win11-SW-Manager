@@ -136,6 +136,32 @@ try {
         throw "Lint checks failed. Fix all reported issues before creating a release."
     }
 
+    $currentBranchOutput = & git branch --show-current
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not determine the current Git branch."
+    }
+    $currentBranch = ""
+    if ($null -ne $currentBranchOutput) {
+        $currentBranch = $currentBranchOutput.Trim()
+    }
+
+    $defaultBranchRef = & git symbolic-ref --short refs/remotes/origin/HEAD
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($defaultBranchRef)) {
+        throw "Could not determine origin's default branch. Set origin/HEAD to the default branch and retry."
+    }
+    $defaultBranchRef = $defaultBranchRef.Trim()
+    if ($defaultBranchRef -notmatch '^origin/(.+)$') {
+        throw "Unexpected origin default branch reference: $defaultBranchRef"
+    }
+    $defaultBranch = $Matches[1]
+
+    if ([string]::IsNullOrWhiteSpace($currentBranch)) {
+        throw "HEAD is detached. Check out the default branch '$defaultBranch' before creating a release."
+    }
+    if ($currentBranch -ne $defaultBranch) {
+        throw "Run the release from the default branch '$defaultBranch'; the current branch is '$currentBranch'."
+    }
+
     $currentCommitCount = (& git rev-list --count HEAD).Trim()
     if (
         $LASTEXITCODE -ne 0 -or
@@ -163,34 +189,30 @@ try {
     $updatedVersionContent = $originalVersionContent -replace `
         '(?m)^APP_VERSION = "[^"]+"\r?$',
         "APP_VERSION = `"$appVersion`""
-    $updatedReadmeContent = $originalReadmeContent -replace `
-        '(?m)^\[!\[Latest Release[^\r\n]*',
-        "[![Latest Release](https://img.shields.io/badge/Latest%20Release-v$appVersion-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases)"
-    $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText(
-        $versionFile,
+    $updatedVersionContent = [regex]::Replace(
         $updatedVersionContent,
-        $utf8WithoutBom
+        "\r\n|\r|\n",
+        "`r`n"
     )
-    [System.IO.File]::WriteAllText(
-        $readmeFile,
-        $updatedReadmeContent,
-        $utf8WithoutBom
+    $badgePattern = '(?m)^\[!\[Latest Release\]\(https://img\.shields\.io/badge/Latest%20Release-v\d+\.\d+\.\d+\.\d+-blue\)\]\(https://github\.com/BjoernBruecher/Win11-SW-Manager/releases/latest\)\r?$'
+    if ([regex]::Matches($originalReadmeContent, $badgePattern).Count -ne 1) {
+        throw "Could not find exactly one static release badge in $readmeFile."
+    }
+    $updatedReadmeContent = [regex]::Replace(
+        $originalReadmeContent,
+        $badgePattern,
+        "[![Latest Release](https://img.shields.io/badge/Latest%20Release-v$appVersion-blue)](https://github.com/BjoernBruecher/Win11-SW-Manager/releases/latest)"
     )
-
+    $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
     try {
-        & $buildScript -PythonCommand $PythonCommand
-        if ($LASTEXITCODE -ne 0) {
-            throw "Executable build failed."
-        }
-        if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
-            throw "Build completed without producing $executablePath."
-        }
-        $sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
-        $checksumContent = "$sha256  Win11-SW-Manager.exe$([Environment]::NewLine)"
         [System.IO.File]::WriteAllText(
-            $checksumPath,
-            $checksumContent,
+            $versionFile,
+            $updatedVersionContent,
+            $utf8WithoutBom
+        )
+        [System.IO.File]::WriteAllText(
+            $readmeFile,
+            $updatedReadmeContent,
             $utf8WithoutBom
         )
     }
@@ -210,12 +232,12 @@ try {
 
     & git add -- "src/version.py" "README.md"
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not stage the application version change."
+        throw "Could not stage the application version and README badge changes."
     }
 
     & git commit -m "Release $tag"
     if ($LASTEXITCODE -ne 0) {
-        throw "Could not commit the application version change."
+        throw "Could not commit the application version and README badge changes."
     }
 
     $releasedCommitCount = (& git rev-list --count HEAD).Trim()
@@ -225,6 +247,26 @@ try {
     if ([long]$releasedCommitCount -ne $commitNumber) {
         throw "The release commit count changed unexpectedly; version $appVersion does not match HEAD."
     }
+
+    & git push origin $currentBranch
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not push release source commit $tag to origin/$currentBranch; the executable has not been built."
+    }
+
+    & $buildScript -PythonCommand $PythonCommand
+    if ($LASTEXITCODE -ne 0) {
+        throw "Executable build failed after release source commit $tag."
+    }
+    if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+        throw "Build completed without producing $executablePath."
+    }
+    $sha256 = (Get-FileHash -LiteralPath $executablePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $checksumContent = "$sha256  Win11-SW-Manager.exe$([Environment]::NewLine)"
+    [System.IO.File]::WriteAllText(
+        $checksumPath,
+        $checksumContent,
+        $utf8WithoutBom
+    )
 
     & git tag -a $tag -m "Release $tag"
     if ($LASTEXITCODE -ne 0) {
