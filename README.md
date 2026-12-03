@@ -38,7 +38,7 @@ This project reads installed applications from the Windows registry and installe
 - Track successful uninstallations and remaining programs with a red percentage bar in the main window footer
 - Export the program list as JSON
 - Import a previously exported JSON file
-- Uninstall selected programs with per-program confirmation and safety checks; no batch-wide confirmation dialog
+- Uninstall selected programs with per-program confirmation and safety checks; the uninstall button is disabled until a program or driver is selected, and there is no batch-wide confirmation dialog
 - Remove selected third-party driver packages with per-driver confirmation; Windows is not instructed to force removal of a package that is in use
 - Allow only one application instance across Windows sessions
 - Select German (DE), English (US), French (FR), or Italian (IT) using the radio buttons

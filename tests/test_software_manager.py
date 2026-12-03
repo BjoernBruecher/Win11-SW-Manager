@@ -321,7 +321,10 @@ class SoftwareManagerTests(unittest.TestCase):
         view.tree.selection.return_value = ("1", "2")
         view.widgets = {
             "summary_values": {"selected": Mock()},
-            "action_buttons": {"download_update": Mock()},
+            "action_buttons": {
+                "download_update": Mock(),
+                "uninstall_button": Mock(),
+            },
             "status_cells": {},
         }
         view.downloads_in_progress = False
@@ -340,10 +343,19 @@ class SoftwareManagerTests(unittest.TestCase):
 
         button: RoundedButton = view.action_buttons["download_update"]
         button.set_enabled.assert_called_once_with(True)
+        uninstall_button: RoundedButton = view.action_buttons[
+            "uninstall_button"
+        ]
+        uninstall_button.set_enabled.assert_called_once_with(True)
 
         view.set_downloads_in_progress(True)
 
         self.assertFalse(button.set_enabled.call_args.args[0])
+
+        view.selected_programs.return_value = []
+        view.update_selection_count()
+
+        self.assertFalse(uninstall_button.set_enabled.call_args.args[0])
 
     @patch("src.software_manager_view.SoftwareManagerView.selected_programs")
     @patch("src.software_manager_view.SoftwareManagerView._populate_program_table")

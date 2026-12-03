@@ -701,6 +701,7 @@ class SoftwareManagerView:
             )
         )
         self.action_buttons["uninstall_button"].pack(side="right")
+        self.action_buttons["uninstall_button"].set_enabled(False)
 
         return status, list_progress
 
@@ -1258,6 +1259,7 @@ class SoftwareManagerView:
             and not self.downloads_in_progress
             and any(has_safe_download_link(program) for program in selected)
         )
+        self.action_buttons["uninstall_button"].set_enabled(bool(selected))
         if not self._driver_tab_active():
             position_status_cells(self.tree, self.widgets["status_cells"])
         else:
