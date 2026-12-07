@@ -119,6 +119,35 @@ try {
         throw "Commit or stash all existing changes before creating a release."
     }
 
+    $securityReviewFile = Join-Path $projectRoot "SECURITY-REVIEW.md"
+    if (-not (Test-Path -LiteralPath $securityReviewFile -PathType Leaf)) {
+        throw "Security review is required. Create SECURITY-REVIEW.md before creating a release."
+    }
+
+    $securityReviewContent = [System.IO.File]::ReadAllText($securityReviewFile)
+    if ($securityReviewContent -notmatch '(?m)^Review status: approved\r?$') {
+        throw "Security review is not approved. Resolve confirmed findings and update SECURITY-REVIEW.md."
+    }
+
+    if (
+        $securityReviewContent -notmatch
+        '(?m)^Reviewed commit: ([0-9a-f]{40})\r?$'
+    ) {
+        throw "SECURITY-REVIEW.md must contain a 40-character Reviewed commit SHA."
+    }
+    $reviewedCommit = $Matches[1]
+    $headCommit = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not determine the current Git commit for the security-review gate."
+    }
+    $parentCommit = (& git rev-parse HEAD^).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not determine the parent Git commit for the security-review gate."
+    }
+    if ($reviewedCommit -ne $headCommit -and $reviewedCommit -ne $parentCommit) {
+        throw "The security review is stale. Re-run it against HEAD or the direct parent commit."
+    }
+
     Write-Host "Running linters before release build..."
     $powerShellExecutableName = if ($PSVersionTable.PSEdition -eq "Core") {
         "pwsh.exe"

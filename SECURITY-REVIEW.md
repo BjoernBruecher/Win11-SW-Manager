@@ -1,5 +1,9 @@
 # Security Review
 
+Reviewed commit: 81e687b10c7e14c06c6a4b2bd164ccbea71ac2ac
+Review date: 2026-12-07
+Review status: blocked - unresolved confirmed findings
+
 ## Scope
 
 Read-only security review of the repository, including elevated startup, JSON imports,
@@ -13,7 +17,7 @@ downloads.
 | 1 | 🟠 HIGH | src/admin.py; src/localization.py; src/driver_repository.py; src/program_versions.py | admin.py:38-44; localization.py:35-38; driver_repository.py:134-139; program_versions.py:231-238,256-259 | Elevated startup may execute attacker-planted PowerShell or Winget executables because bare names are used while preserving the working directory | 9/10 |
 | 2 | 🟠 HIGH | src/software_manager.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:681-719,788-824; program_uninstaller.py:49-89; Win11-SW-Manager.py:7-9 | Imported JSON can supply uninstall commands that run after elevation, and the confirmation does not display the command | 9/10 |
 | 3 | 🟡 MEDIUM | src/program_versions.py; src/program_downloads.py | program_versions.py:40-50,282-284; program_downloads.py:156-180 | Installer URLs and redirect destinations allow unauthenticated HTTP downloads | 9/10 |
-| 4 | ⚪ LOW | src/program_icons.py | 216-218 | UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
+| 4 | ⚪ LOW | src/program_icons.py | 57-89,250-252 | [Resolved] UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
 
 ## Recommendations
 
@@ -37,8 +41,18 @@ Reject HTTP URLs for initial downloads and every redirect. When a trusted publis
 signature or independently obtained digest is available, verify it before presenting the
 download as complete or allowing the installer to be launched.
 
-### 4. Reject network-backed icon paths
+### 4. Reject network-backed icon paths — resolved
 
 Do not extract icons from UNC or mapped network paths. Restrict icon handling to existing
 local files and consider rejecting reparse points or other paths outside the expected
 system/application locations.
+
+Implemented in `is_safe_local_icon_path()`:
+
+- Rejects UNC and Windows device namespace paths.
+- Requires an absolute drive-letter path.
+- Rejects mapped network drives through `GetDriveTypeW`.
+- Rejects extraction unless the normalized path is also a local file.
+
+Regression coverage is provided in `tests/test_program_icons.py`, including a test that
+confirms UNC paths bypass both filesystem checks and icon extraction.

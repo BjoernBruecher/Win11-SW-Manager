@@ -1,7 +1,9 @@
 """Extract Windows application icons for display in Tkinter."""
 
 import ctypes
+import ntpath
 import os
+import sys
 from ctypes import wintypes
 from typing import Optional, Tuple
 
@@ -52,6 +54,40 @@ def parse_display_icon(value: object) -> Tuple[str, int]:
                 pass
 
     return os.path.expandvars(path), icon_index
+
+
+def is_safe_local_icon_path(path: str) -> bool:
+    """Return whether an icon path is local and safe to inspect."""
+    if not path or "\x00" in path:
+        return False
+
+    normalized_path = os.path.normpath(path)
+    lowercase_path = normalized_path.lower()
+
+    if (
+        normalized_path.startswith(("\\\\", "//"))
+        or lowercase_path.startswith("\\\\?\\")
+        or lowercase_path.startswith("\\\\.\\")
+    ):
+        return False
+
+    drive, _ = ntpath.splitdrive(normalized_path)
+    if (
+        not drive
+        or len(drive) != 2
+        or not drive[0].isalpha()
+        or drive[1] != ":"
+        or not ntpath.isabs(normalized_path)
+    ):
+        return False
+
+    if sys.platform == "win32" and hasattr(ctypes, "windll"):
+        drive_root = drive + "\\"
+        drive_type = ctypes.windll.kernel32.GetDriveTypeW(drive_root)
+        if drive_type in (0, 1, 4):
+            return False
+
+    return True
 
 
 def _extract_icon_handles(
@@ -214,7 +250,7 @@ def get_program_icon_ppm(
 ) -> Optional[bytes]:
     """Extract a Windows application icon as PPM data for Tkinter."""
     path, icon_index = parse_display_icon(value)
-    if not path or not os.path.isfile(path):
+    if not is_safe_local_icon_path(path) or not os.path.isfile(path):
         return None
 
     large_icon, small_icon = _extract_icon_handles(path, icon_index)

@@ -129,8 +129,10 @@ Generate a JSON report and return a failing exit code when issues are found:
 ## Create a release
 
 The application version is defined in `src/version.py`. From a clean checkout
-of the repository's default branch, after committing all other changes, create
-and publish a release with:
+of the repository's default branch, after committing all other changes, perform
+and approve the repository security review recorded in `SECURITY-REVIEW.md`.
+The release script rejects stale or blocked security reviews before linting or
+building. Then create and publish a release with:
 
 ```powershell
 .\release.ps1 -Version 1.0.0
@@ -228,6 +230,8 @@ Win11-SW-Manager/
 │       ├── rounded-gui/
 │       │   └── SKILL.md
 │       ├── update-readme-screenshot/
+│       │   └── SKILL.md
+│       ├── security-review/
 │       │   └── SKILL.md
 │       └── git-commit-message/
 │           └── SKILL.md
