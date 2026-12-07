@@ -10,6 +10,7 @@ from src.program_versions import (
     get_latest_version_details,
     get_latest_versions,
     get_program_version_status,
+    is_safe_download_url,
     parse_winget_list,
 )
 from src.table_status_cells import format_status_text, status_cell_color
@@ -17,6 +18,14 @@ from src.table_status_cells import format_status_text, status_cell_color
 
 class VersionStatusTests(unittest.TestCase):
     """Verify table status only claims latest when versions match."""
+
+    def test_rejects_http_download_url(self) -> None:
+        """Require HTTPS for installer and support URLs."""
+        self.assertFalse(is_safe_download_url("http://example.test/setup.exe"))
+
+    def test_accepts_https_download_url(self) -> None:
+        """Accept HTTPS URLs without embedded credentials."""
+        self.assertTrue(is_safe_download_url("https://example.test/setup.exe"))
 
     def test_update_status_shows_latest_version_number(self):
         """Show the available version instead of a generic update label."""
@@ -297,10 +306,22 @@ class ParseWingetListTests(unittest.TestCase):
         )
 
     @patch("src.program_versions.subprocess.run")
-    def test_requires_an_http_installer_url(self, run: Mock) -> None:
+    def test_requires_an_https_installer_url(self, run: Mock) -> None:
         """Reject winget metadata without a safe web installer URL."""
         run.return_value.returncode = 0
         run.return_value.stdout = "Installer Url: file:///local/setup.exe\n"
+        run.return_value.stderr = ""
+
+        with self.assertRaisesRegex(ProgramVersionLookupError, "installer URL"):
+            get_download_url("Example.Editor", "1.2.0")
+
+    @patch("src.program_versions.subprocess.run")
+    def test_rejects_http_installer_url(self, run: Mock) -> None:
+        """Reject winget metadata that provides an HTTP installer URL."""
+        run.return_value.returncode = 0
+        run.return_value.stdout = (
+            "Installer Url: http://example.test/download/setup.exe\n"
+        )
         run.return_value.stderr = ""
 
         with self.assertRaisesRegex(ProgramVersionLookupError, "installer URL"):

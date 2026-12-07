@@ -128,6 +128,19 @@ class DownloadInstallerTests(unittest.TestCase):
                 )
             self.assertEqual(list(Path(temporary_directory).iterdir()), [])
 
+    @patch("src.program_downloads.urllib.request.urlopen")
+    def test_rejects_an_http_redirect(self, urlopen: Mock) -> None:
+        """Reject redirects that downgrade from HTTPS to HTTP."""
+        urlopen.return_value = FakeResponse(
+            b"installer", "http://example.com/installer.exe"
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            with self.assertRaises(UpdateDownloadError):
+                download_installer(
+                    self.program, Path(temporary_directory)
+                )
+            self.assertEqual(list(Path(temporary_directory).iterdir()), [])
+
 
 class DownloadProgressTrackerTests(unittest.TestCase):
     """Verify progress aggregation across concurrent transfers."""

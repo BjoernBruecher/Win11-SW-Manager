@@ -38,13 +38,13 @@ class ProgramVersionLookupError(RuntimeError):
 
 
 def is_safe_download_url(url: str) -> bool:
-    """Check that a download URL uses HTTP(S) without embedded credentials."""
+    """Check that a download URL uses HTTPS without embedded credentials."""
     try:
         parsed_url: SplitResult = urlsplit(url)
     except ValueError:
         return False
     return (
-        parsed_url.scheme in {"http", "https"}
+        parsed_url.scheme == "https"
         and bool(parsed_url.hostname)
         and parsed_url.username is None
         and parsed_url.password is None
@@ -268,7 +268,7 @@ def get_latest_versions(programs: List[Dict[str, Any]]) -> List[str]:
 
 
 def get_download_url(package_id: str, version: str) -> str:
-    """Return a safe HTTP(S) installer URL for an exact package version."""
+    """Return a safe HTTPS installer URL for an exact package version."""
     result: subprocess.CompletedProcess[str] = _run_winget([
         "winget",
         "show",
