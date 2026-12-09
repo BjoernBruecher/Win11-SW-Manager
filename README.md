@@ -144,7 +144,8 @@ rejects a lower or malformed version prefix. If `-Version` is omitted, the
 script prompts for it. The script sets the fourth number to the total Git
 commit count at the release commit, updates the README release badge, and
 commits and pushes both changes to the default branch before building the
-executable. After a successful build, it calculates the executable's SHA-256
+executable. Before building, it clears the `dist` directory and verifies that
+it is empty. After a successful build, it calculates the executable's SHA-256
 checksum, creates and pushes the matching tag, and publishes a GitHub release
 with the executable and checksum file attached. It requires Git, PyInstaller,
 GitHub CLI (`gh`), and an authenticated GitHub CLI session.

@@ -10,6 +10,7 @@ $versionFile = Join-Path $projectRoot "src\version.py"
 $readmeFile = Join-Path $projectRoot "README.md"
 $lintScript = Join-Path $projectRoot "run-linters.ps1"
 $buildScript = Join-Path $projectRoot "build_exe.ps1"
+$distDirectory = Join-Path $projectRoot "dist"
 $executablePath = Join-Path $projectRoot "dist\Win11-SW-Manager.exe"
 $checksumPath = "$executablePath.sha256"
 
@@ -281,6 +282,29 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Could not push release source commit $tag to origin/$currentBranch; the executable has not been built."
     }
+
+    if (-not (Test-Path -LiteralPath $distDirectory -PathType Container)) {
+        New-Item -ItemType Directory -Path $distDirectory -Force | Out-Null
+    }
+    $distDirectoryItem = Get-Item -LiteralPath $distDirectory -Force
+    if ($distDirectoryItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to clear the dist directory because it is a reparse point: $distDirectory"
+    }
+
+    Write-Host "Clearing existing release artifacts from dist..."
+    Get-ChildItem -LiteralPath $distDirectory -Force | ForEach-Object {
+        if ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            Remove-Item -LiteralPath $_.FullName -Force
+        }
+        else {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force
+        }
+    }
+    $remainingDistItems = @(Get-ChildItem -LiteralPath $distDirectory -Force)
+    if ($remainingDistItems.Count -ne 0) {
+        throw "Could not empty the dist directory before building: $distDirectory"
+    }
+    Write-Host "Verified dist directory is empty."
 
     & $buildScript -PythonCommand $PythonCommand
     if ($LASTEXITCODE -ne 0) {
