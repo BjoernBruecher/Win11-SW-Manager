@@ -53,6 +53,23 @@ class ProgramUninstaller:
             raise ValueError(translate(language, "empty_command"))
 
         executable = os.path.basename(args[0]).lower()
+        blocked_executables = {
+            "cmd", "cmd.exe", "powershell", "powershell.exe",
+            "pwsh", "pwsh.exe", "wscript", "wscript.exe",
+            "cscript", "cscript.exe", "mshta", "mshta.exe",
+            "rundll32", "rundll32.exe", "regsvr32", "regsvr32.exe",
+            "python", "python.exe", "pythonw", "pythonw.exe",
+            "python3", "python3.exe", "pypy", "pypy.exe",
+            "perl", "perl.exe", "ruby", "ruby.exe",
+            "node", "node.exe", "php", "php.exe",
+            "java", "java.exe", "javaw", "javaw.exe",
+            "bash", "bash.exe", "sh", "sh.exe", "zsh", "zsh.exe",
+            "dotnet", "dotnet.exe", "csi", "csi.exe",
+        }
+        if executable in blocked_executables:
+            raise ValueError(
+                translate(language, "script_uninstall_blocked")
+            )
         if executable in ("msiexec", "msiexec.exe"):
             if any(
                 re.fullmatch(

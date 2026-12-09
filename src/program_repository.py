@@ -84,7 +84,12 @@ class ProgramRepository:
                                 "quiet_uninstall_string": self._read_value(
                                     key, "QuietUninstallString"
                                 ),
-                                "registry_key": subname
+                                "registry_key": subname,
+                                "registry_root": (
+                                    "HKEY_LOCAL_MACHINE"
+                                    if root == winreg.HKEY_LOCAL_MACHINE
+                                    else "HKEY_CURRENT_USER"
+                                )
                             }
                             unique_id = (
                                 str(name).lower(),

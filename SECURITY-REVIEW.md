@@ -1,8 +1,8 @@
 # Security Review
 
-Reviewed commit: 81e687b10c7e14c06c6a4b2bd164ccbea71ac2ac
-Review date: 2026-12-07
-Review status: blocked - unresolved confirmed findings
+Reviewed commit: 812427fcc3f07285b7b22fe796482903b4804783
+Review date: 2026-12-09
+Review status: approved
 
 ## Scope
 
@@ -15,7 +15,7 @@ downloads.
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
 | 1 | 🟠 HIGH | src/admin.py; src/localization.py; src/driver_repository.py; src/program_versions.py | admin.py:38-44; localization.py:35-38; driver_repository.py:134-139; program_versions.py:231-238,256-259 | [Resolved] Elevated startup may execute attacker-planted PowerShell or Winget executables because bare names are used while preserving the working directory | 9/10 |
-| 2 | 🟠 HIGH | src/software_manager.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:681-719,788-824; program_uninstaller.py:49-89; Win11-SW-Manager.py:7-9 | Imported JSON can supply uninstall commands that run after elevation, and the confirmation does not display the command | 9/10 |
+| 2 | 🟠 HIGH | src/software_manager.py; src/program_repository.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:734-739,822-907; program_repository.py:84-92; program_uninstaller.py:49-98; Win11-SW-Manager.py:7-9 | [Resolved] Imported JSON could supply uninstall commands that run after elevation, and the confirmation did not display the command | 9/10 |
 | 3 | 🟡 MEDIUM | src/program_versions.py; src/program_downloads.py | program_versions.py:40-50,282-284; program_downloads.py:156-180 | [Resolved] Installer URLs and redirect destinations allow unauthenticated HTTP downloads | 9/10 |
 | 4 | ⚪ LOW | src/program_icons.py | 57-89,250-252 | [Resolved] UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
 
@@ -32,12 +32,17 @@ Implemented absolute PowerShell resolution in `src/trusted_executables.py` and t
 working-directory selection in `src/admin.py`. Winget is resolved through the WindowsApps
 alias or an installed Desktop App Installer package directory instead of PATH lookup.
 
-### 2. Prevent imported data from supplying execution commands
+### 2. Prevent imported data from supplying execution commands — resolved
 
 Treat JSON imports as display-only inventory. Discard executable, uninstall, and quiet
 uninstall fields from imported records, or require a new record to be re-resolved against
 the current trusted registry before uninstall. Show the resolved executable or command
 in the confirmation and keep shell-free process execution.
+
+Implemented a strict import allowlist that removes execution fields, registry provenance
+that distinguishes `HKEY_LOCAL_MACHINE` from `HKEY_CURRENT_USER`, HKLM-only command
+re-resolution, and command display in the confirmation. HKCU uninstall entries and
+common shell or interpreter launchers are rejected before process execution.
 
 ### 3. Require HTTPS and verify installer integrity — resolved
 

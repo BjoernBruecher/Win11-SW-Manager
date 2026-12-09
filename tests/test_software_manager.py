@@ -7,6 +7,8 @@
 
 import threading
 import time
+import json
+import tempfile
 from typing import Any, Callable, Dict, Optional
 import unittest
 from pathlib import Path
@@ -24,6 +26,93 @@ from src.software_manager_view import SoftwareManagerView
 
 class SoftwareManagerTests(unittest.TestCase):
     """Verify troubleshooting guidance for winget lookup failures."""
+
+    @patch("src.software_manager.messagebox.showerror")
+    @patch("src.software_manager.filedialog.askopenfilename")
+    def test_import_discards_supplied_uninstall_commands(
+        self, askopenfilename: Mock, _showerror: Mock
+    ) -> None:
+        """Imported execution fields must never enter the active inventory."""
+        payload = {
+            "programs": [{
+                "name": "Browser",
+                "registry_key": "Browser",
+                "uninstall_string": "cmd.exe /c calc.exe",
+                "quiet_uninstall_string": "powershell.exe -c calc",
+                "update_url": "https://example.com/payload",
+                "driver": True,
+            }]
+        }
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", suffix=".json", delete=False
+        ) as json_file:
+            json.dump(payload, json_file)
+            json_path = json_file.name
+        askopenfilename.return_value = json_path
+
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.view = SimpleNamespace(
+            show_list_progress=Mock(),
+            set_programs=Mock(),
+            program_icons={},
+            hide_list_progress=Mock(),
+            set_status=Mock(),
+        )
+        manager.view.language = SimpleNamespace(get=lambda: "US")
+        setattr(manager, "_text", lambda key, **kwargs: key)
+        setattr(manager, "_start_latest_version_lookup", Mock())
+
+        manager.import_json()
+
+        imported = manager.view.set_programs.call_args.args[0]
+        self.assertEqual(imported, [{
+            "name": "Browser",
+            "registry_key": "Browser",
+        }])
+        Path(json_path).unlink()
+
+    def test_uninstall_rejects_unmatched_imported_command_identity(self) -> None:
+        """An imported record cannot provide or trigger an arbitrary command."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.repository = SimpleNamespace(load_programs=Mock(return_value=[]))
+        manager.view = SimpleNamespace(
+            language=SimpleNamespace(get=lambda: "US"),
+        )
+        setattr(manager, "_text", lambda key, **kwargs: key)
+
+        with patch("src.software_manager.messagebox.showwarning") as warning:
+            result = manager.uninstall_one({
+                "name": "Browser",
+                "registry_key": "Browser",
+                "uninstall_string": "cmd.exe /c calc.exe",
+            })
+
+        self.assertFalse(result)
+        warning.assert_called_once()
+
+    def test_uninstall_rejects_current_user_registry_command(self) -> None:
+        """HKCU uninstall entries must not run in the elevated process."""
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.repository = SimpleNamespace(load_programs=Mock(return_value=[{
+            "name": "Browser",
+            "registry_key": "Browser",
+            "registry_root": "HKEY_CURRENT_USER",
+            "uninstall_string": "vendor.exe /uninstall",
+        }]))
+        manager.view = SimpleNamespace(
+            language=SimpleNamespace(get=lambda: "US"),
+        )
+        setattr(manager, "_text", lambda key, **kwargs: key)
+
+        with patch("src.software_manager.messagebox.showwarning") as warning:
+            result = manager.uninstall_one({
+                "name": "Browser",
+                "registry_key": "Browser",
+                "registry_root": "HKEY_CURRENT_USER",
+            })
+
+        self.assertFalse(result)
+        warning.assert_called_once()
 
     @patch("src.software_manager_view.ttk.Scrollbar")
     @patch("src.software_manager_view.ttk.Treeview")

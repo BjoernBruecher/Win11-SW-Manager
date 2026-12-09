@@ -51,6 +51,17 @@ WINGET_TROUBLESHOOTING_URL = (
     "blob/main/README.md#troubleshooting-winget-source-issues"
 )
 
+IMPORTED_PROGRAM_FIELDS = frozenset({
+    "name",
+    "version",
+    "install_date",
+    "estimated_size",
+    "display_icon",
+    "publisher",
+    "install_location",
+    "registry_key",
+})
+
 
 class LatestVersionLookup(NamedTuple):
     """Version metadata and installer links produced by a lookup."""
@@ -221,6 +232,12 @@ class SoftwareManager:
     ) -> None:
         """Update both inventory tabs after their background scans finish."""
         self.busy = False
+        for program in programs:
+            program["_trusted_inventory"] = (
+                program.get("registry_root") == "HKEY_LOCAL_MACHINE"
+            )
+        for driver in drivers:
+            driver["_trusted_inventory"] = True
         if error:
             self.view.hide_list_progress()
             self.view.set_status("status_error")
@@ -663,10 +680,18 @@ class SoftwareManager:
         if not path:
             return
 
+        export_programs = [
+            {
+                key: value
+                for key, value in program.items()
+                if key != "_trusted_inventory"
+            }
+            for program in self.view.programs
+        ]
         data: Dict[str, Any] = {
             "export_date": datetime.now().isoformat(),
-            "program_count": len(self.view.programs),
-            "programs": self.view.programs
+            "program_count": len(export_programs),
+            "programs": export_programs
         }
         try:
             with open(path, "w", encoding="utf-8") as json_file:
@@ -709,7 +734,12 @@ class SoftwareManager:
                 program_object = cast(Dict[str, object], program)
                 if not isinstance(program_object.get("name"), str):
                     raise ValueError(self._text("invalid_programs"))
-                imported.append(cast(Dict[str, Any], program))
+                sanitized = {
+                    key: value
+                    for key, value in program_object.items()
+                    if key in IMPORTED_PROGRAM_FIELDS
+                }
+                imported.append(cast(Dict[str, Any], sanitized))
             self.view.show_list_progress(
                 mode="determinate", maximum=len(imported)
             )
@@ -792,6 +822,19 @@ class SoftwareManager:
         """Confirm and safely run one program's uninstall command."""
         name = program["name"]
         is_driver = bool(program.get("driver"))
+        command = (
+            str(program.get("uninstall_string", ""))
+            or str(program.get("quiet_uninstall_string", ""))
+        ) if bool(program.get("_trusted_inventory")) else ""
+        if not bool(program.get("_trusted_inventory")):
+            command = self._resolve_trusted_uninstall_command(program)
+        if not command:
+            messagebox.showwarning(
+                self._text("no_uninstall_title"),
+                self._text("no_uninstall_command", name=name)
+            )
+            return False
+
         confirmation = (
             self._text(
                 "driver_confirm_message",
@@ -801,6 +844,7 @@ class SoftwareManager:
             if is_driver
             else self._text("single_confirm_message", name=name)
         )
+        confirmation = f"{confirmation}\n\n{command}"
         confirm: bool = messagebox.askyesno(
             self._text(
                 "driver_confirm_title" if is_driver else "single_confirm_title"
@@ -808,17 +852,6 @@ class SoftwareManager:
             confirmation
         )
         if not confirm:
-            return False
-
-        command = (
-            program.get("uninstall_string", "")
-            or program.get("quiet_uninstall_string", "")
-        )
-        if not command:
-            messagebox.showwarning(
-                self._text("no_uninstall_title"),
-                self._text("no_uninstall_command", name=name)
-            )
             return False
 
         try:
@@ -845,6 +878,39 @@ class SoftwareManager:
             )
         )
         return False
+
+    def _resolve_trusted_uninstall_command(
+        self, program: Dict[str, Any]
+    ) -> str:
+        """Resolve an imported record back to a trusted registry command."""
+        name = str(program.get("name", "")).strip()
+        if not name:
+            return ""
+        registry_key = str(program.get("registry_key", "")).strip()
+        version = str(program.get("version", "")).strip()
+        try:
+            trusted_programs = self.repository.load_programs()
+        except (OSError, ValueError, RuntimeError):
+            return ""
+        for trusted in trusted_programs:
+            if trusted.get("registry_root") != "HKEY_LOCAL_MACHINE":
+                continue
+            trusted_name = str(trusted.get("name", "")).strip()
+            trusted_key = str(trusted.get("registry_key", "")).strip()
+            trusted_version = str(trusted.get("version", "")).strip()
+            if trusted_name.lower() != name.lower():
+                continue
+            if registry_key and trusted_key != registry_key:
+                continue
+            if version and trusted_version != version:
+                continue
+            command = (
+                str(trusted.get("uninstall_string", "")).strip()
+                or str(trusted.get("quiet_uninstall_string", "")).strip()
+            )
+            if command:
+                return command
+        return ""
 
 
 def main() -> None:
