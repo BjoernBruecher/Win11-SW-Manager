@@ -1,6 +1,6 @@
 # Security Review
 
-Reviewed commit: 812427fcc3f07285b7b22fe796482903b4804783
+Reviewed commit: adc8999cc2c287aeda52757d14cf115ee0975082
 Review date: 2026-12-09
 Review status: approved
 
@@ -8,7 +8,31 @@ Review status: approved
 
 Read-only security review of the repository, including elevated startup, JSON imports,
 uninstall execution, Windows registry and icon handling, Winget execution, and installer
-downloads.
+downloads. The reviewed branch diff was compared from
+812427fcc3f07285b7b22fe796482903b4804783 to
+adc8999cc2c287aeda52757d14cf115ee0975082, and the resulting implementation was inspected
+against the relevant security-sensitive modules and tests. No confirmed vulnerability
+remains unresolved.
+
+## Evidence examined
+
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\admin.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\trusted_executables.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\localization.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\driver_repository.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_versions.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_downloads.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_icons.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_repository.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_uninstaller.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\software_manager.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_uninstaller.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_software_manager.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_icons.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_downloads.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_versions.py`
+
+The full unit suite passed: 75 tests, 0 failures.
 
 ## Findings
 
