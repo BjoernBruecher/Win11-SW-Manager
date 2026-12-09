@@ -292,13 +292,27 @@ try {
     }
 
     Write-Host "Clearing existing release artifacts from dist..."
-    Get-ChildItem -LiteralPath $distDirectory -Force | ForEach-Object {
-        if ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-            Remove-Item -LiteralPath $_.FullName -Force
+    $distItems = @(Get-ChildItem -LiteralPath $distDirectory -Force)
+    $distDirectoryItem = Get-Item -LiteralPath $distDirectory -Force
+    if ($distDirectoryItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to clear the dist directory because it became a reparse point: $distDirectory"
+    }
+
+    foreach ($distItem in $distItems) {
+        $distDirectoryItem = Get-Item -LiteralPath $distDirectory -Force
+        if ($distDirectoryItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to clear the dist directory because it became a reparse point: $distDirectory"
         }
-        else {
-            Remove-Item -LiteralPath $_.FullName -Recurse -Force
+
+        $currentDistItem = Get-Item -LiteralPath $distItem.FullName -Force
+        if ($currentDistItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to clear a reparse point in the dist directory: $($currentDistItem.FullName)"
         }
+        if ($currentDistItem.PSIsContainer) {
+            throw "Refusing to recursively clear a directory in dist: $($currentDistItem.FullName)"
+        }
+
+        Remove-Item -LiteralPath $currentDistItem.FullName -Force
     }
     $remainingDistItems = @(Get-ChildItem -LiteralPath $distDirectory -Force)
     if ($remainingDistItems.Count -ne 0) {

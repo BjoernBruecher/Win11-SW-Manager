@@ -1,18 +1,17 @@
 # Security Review
 
-Reviewed commit: adc8999cc2c287aeda52757d14cf115ee0975082
+Reviewed commit: 2c172015a05f7374af16e02b9100affcdf9ba737
 Review date: 2026-12-09
-Review status: approved
+Review status: blocked - unresolved confirmed findings
 
 ## Scope
 
 Read-only security review of the repository, including elevated startup, JSON imports,
-uninstall execution, Windows registry and icon handling, Winget execution, and installer
-downloads. The reviewed branch diff was compared from
-812427fcc3f07285b7b22fe796482903b4804783 to
-adc8999cc2c287aeda52757d14cf115ee0975082, and the resulting implementation was inspected
-against the relevant security-sensitive modules and tests. No confirmed vulnerability
-remains unresolved.
+uninstall execution, Windows registry and icon handling, Winget execution, installer
+downloads, and release/dist cleanup. The reviewed commit was
+2c172015a05f7374af16e02b9100affcdf9ba737. The release change in this commit was inspected
+together with the surrounding cleanup and build scripts and the repository's existing
+security patterns. One confirmed reparse-point deletion vulnerability remains unresolved.
 
 ## Evidence examined
 
@@ -42,6 +41,7 @@ The full unit suite passed: 75 tests, 0 failures.
 | 2 | 🟠 HIGH | src/software_manager.py; src/program_repository.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:734-739,822-907; program_repository.py:84-92; program_uninstaller.py:49-98; Win11-SW-Manager.py:7-9 | [Resolved] Imported JSON could supply uninstall commands that run after elevation, and the confirmation did not display the command | 9/10 |
 | 3 | 🟡 MEDIUM | src/program_versions.py; src/program_downloads.py | program_versions.py:40-50,282-284; program_downloads.py:156-180 | [Resolved] Installer URLs and redirect destinations allow unauthenticated HTTP downloads | 9/10 |
 | 4 | ⚪ LOW | src/program_icons.py | 57-89,250-252 | [Resolved] UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
+| 5 | 🟡 MEDIUM | release.ps1 | 295-300 | [Unresolved] Recursive deletion checks reparse points only on immediate `dist` children; nested reparse points or an immediate-child type race can escape the `dist` boundary and trigger deletion outside it | 8/10 |
 
 ## Recommendations
 
@@ -92,3 +92,18 @@ Implemented in `is_safe_local_icon_path()`:
 
 Regression coverage is provided in `tests/test_program_icons.py`, including a test that
 confirms UNC paths bypass both filesystem checks and icon extraction.
+
+### 5. Prevent recursive deletion from following nested reparse points — unresolved
+
+Before using `Remove-Item -Recurse`, recursively enumerate the directory tree and reject
+or unlink every reparse point and reject any mount point or junction. Prefer bounded
+unlink operations for ordinary entries and reparse points rather than a recursive provider
+operation. Re-check the top-level `dist` directory immediately before both cleanup and
+build use, and account for TOCTOU replacement of entries while cleanup is running.
+
+The current implementation checks only the `dist` directory itself and the immediate
+children returned by `Get-ChildItem`. An ordinary immediate directory is passed to
+`Remove-Item -Recurse -Force` without recursively checking nested junctions or symbolic
+links. Depending on the Windows PowerShell provider and runtime behavior, the recursive
+operation can traverse a nested reparse point and delete content outside `dist`. There is
+also a race between the immediate-child attribute check and the subsequent removal.
