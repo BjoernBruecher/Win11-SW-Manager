@@ -36,5 +36,11 @@ Run a focused check for each change. For Python syntax validation, use:
 python -m compileall -q Win11-SW-Manager.py src
 ```
 
+- Run validation commands directly without asking for permission. This includes
+  compile, lint, test, and focused Python commands such as `python -m compileall`,
+  `python -m flake8`, `python -m pylint`, and `python -m unittest`.
+- Keep destructive or safety-sensitive operations separate; never execute uninstall
+  commands during validation.
+
 Project-specific workflows are available as Claude Code skills under
 `.claude/skills/`, including `windows-software-manager` and `security-review`.

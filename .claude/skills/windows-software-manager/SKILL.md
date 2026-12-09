@@ -30,5 +30,8 @@ Use these project-specific guidelines when changing this repository:
 - Keep the system-wide single-instance mutex held for the application's
   lifetime.
 - Update the README when changing user-visible features.
+- Run validation commands directly without asking for permission. This includes
+  compile, lint, test, and focused Python commands such as `python -m compileall`,
+  `python -m flake8`, `python -m pylint`, and `python -m unittest`.
 - Validate Python changes with a syntax check and focused tests where possible.
   Do not run uninstall commands as part of validation.
