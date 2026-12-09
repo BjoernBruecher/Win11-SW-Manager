@@ -5,6 +5,19 @@ import os
 import subprocess
 import sys
 from ctypes import wintypes
+from pathlib import Path
+
+
+def _trusted_working_directory() -> str:
+    """Choose a system-owned directory for the elevated relaunch."""
+    windows_directory = os.environ.get("SystemRoot") or os.environ.get("windir")
+    if not windows_directory:
+        return os.path.abspath(os.sep)
+
+    system_directory = Path(windows_directory) / "System32"
+    if system_directory.is_dir():
+        return str(system_directory)
+    return windows_directory
 
 
 def ensure_admin() -> bool:
@@ -40,7 +53,7 @@ def ensure_admin() -> bool:
         "runas",
         executable,
         subprocess.list2cmdline(arguments),
-        os.getcwd(),
+        _trusted_working_directory(),
         1
     )
     if result and result > 32:

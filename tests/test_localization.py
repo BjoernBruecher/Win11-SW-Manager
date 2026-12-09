@@ -1,6 +1,7 @@
 """Tests for Windows language detection and localization."""
 
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from src.localization import (
@@ -10,6 +11,17 @@ from src.localization import (
 
 class LocalizationTests(unittest.TestCase):
     """Verify locale detection and fallback behavior."""
+
+    def setUp(self) -> None:
+        """Provide a trusted PowerShell path for Windows command tests."""
+        patcher = patch(
+            "src.localization.get_powershell_path",
+            return_value=Path(
+                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+            ),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_first_windows_user_language_is_detected(self):
         """Map the first preferred Windows language to the interface."""
@@ -37,6 +49,25 @@ class LocalizationTests(unittest.TestCase):
                 side_effect=OSError("PowerShell unavailable")
             ):
                 self.assertEqual(detect_system_language(), "US")
+
+    @patch("src.localization.get_powershell_path")
+    @patch("src.localization.subprocess.run")
+    def test_windows_language_detection_uses_absolute_powershell(
+        self, run: Mock, get_powershell_path: Mock
+    ) -> None:
+        """Invoke PowerShell only through a resolved absolute path."""
+        get_powershell_path.return_value = Path(
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        )
+        run.return_value = Mock(stdout='"de-DE"')
+
+        with patch("src.localization.sys.platform", "win32"):
+            self.assertEqual(detect_system_language(), "DE")
+
+        self.assertEqual(
+            run.call_args.args[0][0],
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        )
 
     def test_supported_non_windows_locale_is_detected(self):
         """Map a supported locale when running outside Windows."""

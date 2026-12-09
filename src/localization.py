@@ -8,6 +8,8 @@ from pathlib import Path
 from string import Formatter
 from typing import Dict, List, Optional, Set, cast
 
+from .trusted_executables import get_powershell_path
+
 
 _LOCALE_FILES: Dict[str, str] = {
     "DE": "de.json",
@@ -32,9 +34,12 @@ def detect_system_language() -> str:
     """Choose the interface language from the first Windows user language."""
     if sys.platform == "win32":
         try:
+            powershell = get_powershell_path()
+            if powershell is None:
+                raise OSError("Trusted PowerShell executable was not found.")
             result = subprocess.run(
                 [
-                    "powershell.exe",
+                    str(powershell),
                     "-NoProfile",
                     "-Command",
                     (

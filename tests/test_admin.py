@@ -36,7 +36,7 @@ class AdminTests(unittest.TestCase):
                 patch("src.admin.sys.executable", r"C:\Python\python.exe"), \
                 patch("src.admin.sys.frozen", False, create=True), \
                 patch("src.admin.os.path.abspath", return_value=script_path), \
-                patch("src.admin.os.getcwd", return_value=r"C:\My App"), \
+                patch.dict("src.admin.os.environ", {"SystemRoot": r"C:\Windows"}, clear=False), \
                 patch("src.admin.ctypes.set_last_error", create=True), \
                 patch("src.admin.ctypes.get_last_error", return_value=0, create=True):
             self.assertFalse(ensure_admin())
@@ -44,7 +44,7 @@ class AdminTests(unittest.TestCase):
         arguments = shell32.ShellExecuteW.call_args.args
         self.assertEqual(arguments[1:3], ("runas", r"C:\Python\python.exe"))
         self.assertEqual(arguments[3], f'"{script_path}" --help')
-        self.assertEqual(arguments[4], r"C:\My App")
+        self.assertEqual(arguments[4], r"C:\Windows\System32")
 
 
 if __name__ == "__main__":

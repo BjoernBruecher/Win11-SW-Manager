@@ -14,19 +14,23 @@ downloads.
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 1 | 🟠 HIGH | src/admin.py; src/localization.py; src/driver_repository.py; src/program_versions.py | admin.py:38-44; localization.py:35-38; driver_repository.py:134-139; program_versions.py:231-238,256-259 | Elevated startup may execute attacker-planted PowerShell or Winget executables because bare names are used while preserving the working directory | 9/10 |
+| 1 | 🟠 HIGH | src/admin.py; src/localization.py; src/driver_repository.py; src/program_versions.py | admin.py:38-44; localization.py:35-38; driver_repository.py:134-139; program_versions.py:231-238,256-259 | [Resolved] Elevated startup may execute attacker-planted PowerShell or Winget executables because bare names are used while preserving the working directory | 9/10 |
 | 2 | 🟠 HIGH | src/software_manager.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:681-719,788-824; program_uninstaller.py:49-89; Win11-SW-Manager.py:7-9 | Imported JSON can supply uninstall commands that run after elevation, and the confirmation does not display the command | 9/10 |
 | 3 | 🟡 MEDIUM | src/program_versions.py; src/program_downloads.py | program_versions.py:40-50,282-284; program_downloads.py:156-180 | [Resolved] Installer URLs and redirect destinations allow unauthenticated HTTP downloads | 9/10 |
 | 4 | ⚪ LOW | src/program_icons.py | 57-89,250-252 | [Resolved] UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
 
 ## Recommendations
 
-### 1. Use trusted executable paths
+### 1. Use trusted executable paths — resolved
 
 For elevated relaunches and subsequent child processes, use absolute paths for PowerShell
 and Winget rather than bare executable names. Relaunch from a trusted working directory,
 preferably a known system or application directory. This reduces executable-search attacks
 and also makes process provenance clearer.
+
+Implemented absolute PowerShell resolution in `src/trusted_executables.py` and trusted
+working-directory selection in `src/admin.py`. Winget is resolved through the WindowsApps
+alias or an installed Desktop App Installer package directory instead of PATH lookup.
 
 ### 2. Prevent imported data from supplying execution commands
 

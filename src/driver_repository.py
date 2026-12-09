@@ -6,6 +6,8 @@ import re
 import subprocess
 from typing import Any, Dict, List
 
+from .trusted_executables import get_powershell_path
+
 
 _DRIVER_QUERY: str = r"""
 $ErrorActionPreference = 'Stop'
@@ -128,12 +130,15 @@ class DriverRepository:
     @staticmethod
     def load_drivers() -> List[Dict[str, Any]]:
         """Return PnP driver records sorted by device name."""
+        powershell = get_powershell_path()
+        if powershell is None:
+            raise RuntimeError("Trusted PowerShell executable was not found.")
         encoded_query: str = base64.b64encode(
             _DRIVER_QUERY.encode("utf-16le")
         ).decode("ascii")
         result = subprocess.run(
             [
-                "powershell.exe",
+                str(powershell),
                 "-NoProfile",
                 "-NonInteractive",
                 "-EncodedCommand",

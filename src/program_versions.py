@@ -5,6 +5,8 @@ import subprocess
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import SplitResult, urlsplit
 
+from .trusted_executables import get_winget_path
+
 
 _ANSI_ESCAPE: re.Pattern[str] = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _COLUMN_PATTERN: re.Pattern[str] = re.compile(r"\S(?:.*?\S)?(?=\s{2,}|$)")
@@ -227,9 +229,15 @@ def parse_winget_list(
 
 def _run_winget(arguments: List[str]) -> subprocess.CompletedProcess[str]:
     """Run winget without a shell and report command failures explicitly."""
+    winget = get_winget_path()
+    if winget is None:
+        raise ProgramVersionLookupError(
+            "Trusted winget executable was not found."
+        )
+    resolved_arguments = [str(winget), *arguments[1:]]
     try:
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            arguments,
+            resolved_arguments,
             capture_output=True,
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

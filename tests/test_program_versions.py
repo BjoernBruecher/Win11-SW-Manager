@@ -1,6 +1,7 @@
 """Tests for Windows Package Manager version lookup."""
 
 import unittest
+from pathlib import Path
 from typing import Iterable, List, Optional, Sequence
 from unittest.mock import Mock, patch
 
@@ -139,6 +140,17 @@ def format_winget_table(
 class ParseWingetListTests(unittest.TestCase):
     """Verify package matching and winget command handling."""
 
+    def setUp(self) -> None:
+        """Provide a trusted Winget path for command tests."""
+        patcher = patch(
+            "src.program_versions.get_winget_path",
+            return_value=Path(
+                r"C:\Users\Test\AppData\Local\Microsoft\WindowsApps\winget.exe"
+            ),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_reads_available_and_current_versions_by_exact_name(self):
         """Use an available version, or current version when up to date."""
         output = format_winget_table(
@@ -243,9 +255,15 @@ class ParseWingetListTests(unittest.TestCase):
         with self.assertRaises(ProgramVersionLookupError):
             parse_winget_list("winget could not connect", [{"name": "App"}])
 
+    @patch("src.program_versions.get_winget_path")
     @patch("src.program_versions.subprocess.run")
-    def test_runs_winget_without_a_shell(self, run: Mock) -> None:
+    def test_runs_winget_without_a_shell(
+        self, run: Mock, get_winget_path: Mock
+    ) -> None:
         """Call winget through argv, not through a command shell."""
+        get_winget_path.return_value = Path(
+            r"C:\Users\Test\AppData\Local\Microsoft\WindowsApps\winget.exe"
+        )
         run.return_value.returncode = 0
         run.return_value.stdout = format_winget_table(
             [
@@ -257,7 +275,11 @@ class ParseWingetListTests(unittest.TestCase):
         versions = get_latest_versions([{"name": "Example Editor"}])
 
         self.assertEqual(versions, ["1.2.0"])
-        self.assertEqual(run.call_args.args[0][:2], ["winget", "list"])
+        self.assertEqual(
+            run.call_args.args[0][0],
+            r"C:\Users\Test\AppData\Local\Microsoft\WindowsApps\winget.exe",
+        )
+        self.assertEqual(run.call_args.args[0][1], "list")
         self.assertFalse(run.call_args.kwargs["shell"])
 
     @patch("src.program_versions.subprocess.run")

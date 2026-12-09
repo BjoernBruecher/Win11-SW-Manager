@@ -4,6 +4,7 @@ import base64
 import json
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from src.driver_repository import DriverRepository
@@ -11,6 +12,17 @@ from src.driver_repository import DriverRepository
 
 class DriverRepositoryTests(unittest.TestCase):
     """Verify PowerShell results are validated and mapped for the GUI."""
+
+    def setUp(self) -> None:
+        """Provide a trusted PowerShell path for inventory tests."""
+        patcher = patch(
+            "src.driver_repository.get_powershell_path",
+            return_value=Path(
+                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+            ),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     @patch("src.driver_repository.subprocess.run")
     def test_loads_and_sorts_driver_records(self, run: Mock) -> None:
