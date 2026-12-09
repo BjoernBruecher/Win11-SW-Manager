@@ -36,5 +36,5 @@ Run a focused check for each change. For Python syntax validation, use:
 python -m compileall -q Win11-SW-Manager.py src
 ```
 
-See `.github/skills/windows-software-manager/SKILL.md` for additional
-project-specific implementation guidance.
+Project-specific workflows are available as Claude Code skills under
+`.claude/skills/`, including `windows-software-manager` and `security-review`.
