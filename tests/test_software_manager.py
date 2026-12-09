@@ -392,6 +392,74 @@ class SoftwareManagerTests(unittest.TestCase):
             "status_versions_unavailable",
             manager.open_winget_troubleshooting
         )
+        view.hide_list_progress.assert_called_once_with()
+
+    @patch("src.software_manager.threading.Thread")
+    def test_latest_version_lookup_shows_indeterminate_progress(
+        self, thread: Mock
+    ) -> None:
+        """Show the shared bouncing progress bar during version checking."""
+        programs = [{"name": "Example App"}]
+        view = Mock()
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.latest_version_lookup_generation = 0
+        manager.view = view
+
+        manager._start_latest_version_lookup(  # pylint: disable=protected-access
+            programs
+        )
+
+        view.show_list_progress.assert_called_once_with()
+        view.set_status.assert_called_once_with("status_checking_versions")
+        thread.return_value.start.assert_called_once_with()
+
+    def test_lookup_progress_stays_visible_until_links_are_complete(self) -> None:
+        """Keep progress visible between version and installer-link results."""
+        programs = [{"name": "Example App"}]
+        view = Mock()
+        view.programs = programs
+        manager: SoftwareManager = SoftwareManager.__new__(SoftwareManager)
+        manager.latest_version_lookup_generation = 3
+        manager.view = view
+        lookup = LatestVersionLookup(
+            ["2.0"], ["Example.App"], [True], [""], 0
+        )
+
+        manager._finish_latest_version_lookup(  # pylint: disable=protected-access
+            programs, 3, lookup, links_complete=False
+        )
+
+        view.hide_list_progress.assert_not_called()
+
+        manager._finish_latest_version_lookup(  # pylint: disable=protected-access
+            programs, 3, lookup
+        )
+
+        view.hide_list_progress.assert_called_once_with()
+
+    def test_list_progress_uses_indeterminate_animation(self) -> None:
+        """Animate the shared footer progress indicator while work is pending."""
+        progress = Mock()
+        progress.winfo_manager.return_value = ""
+        view: SoftwareManagerView = SoftwareManagerView.__new__(
+            SoftwareManagerView
+        )
+        view._interface_widgets = SimpleNamespace(  # pylint: disable=protected-access
+            list_progress=progress
+        )
+
+        view.show_list_progress()
+
+        progress.configure.assert_called_once_with(
+            mode="indeterminate", maximum=100, value=0
+        )
+        progress.pack.assert_called_once()
+        progress.start.assert_called_once_with(12)
+
+        view.hide_list_progress()
+
+        self.assertEqual(progress.stop.call_count, 2)
+        progress.pack_forget.assert_called_once_with()
 
     @patch("src.software_manager.webbrowser.open", return_value=True)
     def test_troubleshooting_link_opens_readme_anchor(self, open_browser) -> None:

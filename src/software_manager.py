@@ -263,6 +263,7 @@ class SoftwareManager:
         generation: int = self.latest_version_lookup_generation
         self.view.set_latest_versions([""] * len(programs))
         self.view.set_status("status_checking_versions")
+        self.view.show_list_progress()
         threading.Thread(
             target=self._latest_version_worker,
             args=(programs, generation),
@@ -362,6 +363,7 @@ class SoftwareManager:
         ):
             return
         if lookup.versions is None:
+            self.view.hide_list_progress()
             self.view.set_status_link(
                 "status_versions_unavailable",
                 self.open_winget_troubleshooting
@@ -375,6 +377,7 @@ class SoftwareManager:
         )
         if not links_complete:
             return
+        self.view.hide_list_progress()
         if lookup.unavailable_links:
             self.view.set_status(
                 "status_download_links_unavailable",
