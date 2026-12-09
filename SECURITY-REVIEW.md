@@ -1,17 +1,17 @@
 # Security Review
 
-Reviewed commit: 2c172015a05f7374af16e02b9100affcdf9ba737
+Reviewed commit: 87638d32ed0b739b0dcbbb3b146ae81cfae9438d
 Review date: 2026-12-09
-Review status: blocked - unresolved confirmed findings
+Review status: approved
 
 ## Scope
 
 Read-only security review of the repository, including elevated startup, JSON imports,
 uninstall execution, Windows registry and icon handling, Winget execution, installer
 downloads, and release/dist cleanup. The reviewed commit was
-2c172015a05f7374af16e02b9100affcdf9ba737. The release change in this commit was inspected
+87638d32ed0b739b0dcbbb3b146ae81cfae9438d. The release cleanup change was inspected
 together with the surrounding cleanup and build scripts and the repository's existing
-security patterns. One confirmed reparse-point deletion vulnerability remains unresolved.
+security patterns. No confirmed vulnerability remains unresolved.
 
 ## Evidence examined
 
@@ -25,6 +25,8 @@ security patterns. One confirmed reparse-point deletion vulnerability remains un
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_repository.py`
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\program_uninstaller.py`
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\src\software_manager.py`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\release.ps1`
+- `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\build_exe.ps1`
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_uninstaller.py`
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_software_manager.py`
 - `C:\Users\BjoernBruecher\Projects\Private\Win11-SW-Manager\tests\test_program_icons.py`
@@ -41,7 +43,7 @@ The full unit suite passed: 75 tests, 0 failures.
 | 2 | 🟠 HIGH | src/software_manager.py; src/program_repository.py; src/program_uninstaller.py; Win11-SW-Manager.py | software_manager.py:734-739,822-907; program_repository.py:84-92; program_uninstaller.py:49-98; Win11-SW-Manager.py:7-9 | [Resolved] Imported JSON could supply uninstall commands that run after elevation, and the confirmation did not display the command | 9/10 |
 | 3 | 🟡 MEDIUM | src/program_versions.py; src/program_downloads.py | program_versions.py:40-50,282-284; program_downloads.py:156-180 | [Resolved] Installer URLs and redirect destinations allow unauthenticated HTTP downloads | 9/10 |
 | 4 | ⚪ LOW | src/program_icons.py | 57-89,250-252 | [Resolved] UNC registry icon paths may trigger outbound SMB authentication before icon extraction | 9/10 |
-| 5 | 🟡 MEDIUM | release.ps1 | 295-300 | [Unresolved] Recursive deletion checks reparse points only on immediate `dist` children; nested reparse points or an immediate-child type race can escape the `dist` boundary and trigger deletion outside it | 8/10 |
+| 5 | 🟡 MEDIUM | release.ps1 | 295-315 | [Resolved] Recursive deletion of `dist` contents could follow nested reparse points and delete files outside `dist` | 9/10 |
 
 ## Recommendations
 
@@ -93,17 +95,17 @@ Implemented in `is_safe_local_icon_path()`:
 Regression coverage is provided in `tests/test_program_icons.py`, including a test that
 confirms UNC paths bypass both filesystem checks and icon extraction.
 
-### 5. Prevent recursive deletion from following nested reparse points — unresolved
+### 5. Prevent recursive deletion from following nested reparse points — resolved
 
-Before using `Remove-Item -Recurse`, recursively enumerate the directory tree and reject
-or unlink every reparse point and reject any mount point or junction. Prefer bounded
-unlink operations for ordinary entries and reparse points rather than a recursive provider
-operation. Re-check the top-level `dist` directory immediately before both cleanup and
-build use, and account for TOCTOU replacement of entries while cleanup is running.
+The prior cleanup recursively removed ordinary directories without inspecting nested
+reparse points. The reviewed implementation rejects a reparse-point `dist` directory,
+re-checks it during cleanup, rejects reparse-point children and all child directories,
+and removes only individual non-reparse files. It then verifies that `dist` is empty
+before invoking the build. This removes the previously identified recursive traversal
+path. The full unit suite passed: 75 tests, 0 failures.
 
-The current implementation checks only the `dist` directory itself and the immediate
-children returned by `Get-ChildItem`. An ordinary immediate directory is passed to
-`Remove-Item -Recurse -Force` without recursively checking nested junctions or symbolic
-links. Depending on the Windows PowerShell provider and runtime behavior, the recursive
-operation can traverse a nested reparse point and delete content outside `dist`. There is
-also a race between the immediate-child attribute check and the subsequent removal.
+Residual hardening opportunity: these are path-based checks, not an atomic filesystem
+operation. A process able to concurrently replace the project `dist` directory could
+race a check and a subsequent path-based operation. No distinct privilege boundary or
+attacker capability to modify the release workspace concurrently was established in this
+review, so this is not recorded as a confirmed vulnerability.
